@@ -93,6 +93,6 @@ This repository is shared across 4 teammates (`member1`, `member2`, `member3`, `
 4. **Conflict Check After Every Change**: Run `node scripts/check-conflicts.mjs --role <member>` after edits to catch merge conflicts, ownership violations, secret leaks, or broken gates.
 5. **Mandatory GitHub Push Reminder on Completion**: Whenever a teammate states a task or slice is done, **always remind them** to:
    - Run `node scripts/check-conflicts.mjs --role <member>`
-   - Rebase onto latest `origin/main` (`git fetch origin; git rebase origin/main`)
-   - Commit and push their branch to GitHub (`git push -u origin feat/m<N>-<task>`) and update `TEAM_HANDOFF.md` if closing a request.
+   - Rebase onto latest `main` (`git fetch origin; git rebase origin/main` for owner `member1`, or `git fetch upstream; git rebase upstream/main` for forked teammates `member2`–`member4`)
+   - Commit, push their branch to GitHub (`git push -u origin feat/m<N>-<task>`), open/update their Pull Request into `ManojSingh3003/BlanketRun:main`, and update `TEAM_HANDOFF.md` if closing a request.
 

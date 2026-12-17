@@ -11,17 +11,18 @@
 
 ## 2. Step-by-Step Playbook (What to Do & When)
 
-### Stage 0 — Setup (Hour 0–1)
+### Stage 0 — Setup (Hour 0–1 · Repo Owner)
 1. Complete **WeMakeDevs + AWS Builder Center + SheerID** student verification.
-2. Clone the repo & activate hooks:
+2. Since you own `ManojSingh3003/BlanketRun` (GitHub does not allow forking your own personal repo), work directly via **feature branches + Pull Requests** (never push feature work directly to `main`):
    ```powershell
-   git clone https://github.com/ManojSingh3003/BlanketRun.git
-   cd BlanketRun
+   cd c:\My_Files\PROJECTS\BlanketRun
    git config core.hooksPath .githooks
+   git checkout -b feat/m1-shared-contracts
    ```
+3. *(Recommended)* In GitHub **Settings → Branches**, protect `main` (require PR + passing CI check) and review/merge both your PRs and teammates' Cross-Fork PRs into `main`.
 
-### Stage 1 — Lock Shared Contracts FIRST (Hour 1–3 · Everyone Depends on This)
-Create branch `feat/m1-shared-contracts` and define `packages/shared/`:
+### Stage 1 — Lock Shared Contracts & Workspaces FIRST (Hour 1–3 · Everyone Depends on This)
+On branch `feat/m1-shared-contracts`, initialize root `package.json` workspaces (`packages/*`, `services/*`, `apps/*`) + `tsconfig.base.json` and define `packages/shared/`:
 1. **Types (`types.ts`)** using exact glossary from [TEAM_PLAN.md](../../TEAM_PLAN.md):
    - `CollectionPoint`, `StockBundle` (`availableQty`, `reservedQty`, `version`)
    - `ShelterRequest` (`needQty`, `allocatedQty`, `deliveredQty`, `needStatus`, `needVersion`, `urgency`)

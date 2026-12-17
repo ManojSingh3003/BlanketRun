@@ -16,7 +16,7 @@ const roleArgIdx = process.argv.indexOf('--role');
 const ROLE = roleArgIdx !== -1 ? process.argv[roleArgIdx + 1] : null;
 
 const ROLE_OWNED_PREFIXES = {
-  member1: ['services/api/', 'packages/shared/'],
+  member1: ['services/api/', 'packages/shared/', 'package.json', 'package-lock.json', 'tsconfig.base.json'],
   member2: ['apps/web/src/styles/', 'apps/web/src/components/ui/', 'apps/web/src/features/inventory/', 'apps/web/src/features/shelters/', 'apps/web/src/features/map/', 'apps/web/src/App.tsx', 'apps/web/src/lib/'],
   member3: ['apps/web/src/features/claims/', 'apps/web/src/features/reroute/', 'apps/web/src/features/ledger/', 'apps/web/src/features/race-demo/'],
   member4: ['infra/', 'amplify.yml', 'apps/web/e2e/', 'README.md', 'scripts/'],

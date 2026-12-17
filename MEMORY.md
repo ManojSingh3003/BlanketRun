@@ -38,6 +38,8 @@
 - **Plugin & MCP Scoping**: `.agents/plugins/<name>/` bundles `plugin.json`, `mcp_config.json`, `hooks.json`, `rules/`, and `skills/`.
 - **Hooks Payload**: Antigravity `hooks.json` uses strict **camelCase** protojson keys on stdin/stdout (`hooks.md`).
 - **Windows Shell**: Default agent shell is Windows PowerShell 5.1 (no `&&` / `||` chaining; use `;` and `$LASTEXITCODE`).
+- **Git Collaboration Model**: Repo owner (`member1`, `ManojSingh3003`) works on feature branches + PRs directly in `origin`; teammates (`member2`–`member4`) fork `ManojSingh3003/BlanketRun`, sync `upstream/main`, and submit Cross-Fork PRs into `ManojSingh3003/BlanketRun:main`.
+- **Communication Preference**: Always respond to the user in **English only**.
 
 ## 4. Key Architectural & Process Invariants
 

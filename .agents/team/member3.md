@@ -11,14 +11,16 @@
 
 ## 2. Step-by-Step Playbook (What to Do & When)
 
-### Stage 0 — Setup (Hour 0–1)
+### Stage 0 — Setup (Hour 0–1 · Fork Workflow)
 1. Complete **WeMakeDevs + AWS Builder Center + SheerID** student verification.
-2. Clone the repo & activate hooks:
+2. **Fork** `https://github.com/ManojSingh3003/BlanketRun` into your own GitHub account, clone **your fork**, and register `upstream`:
    ```powershell
-   git clone https://github.com/ManojSingh3003/BlanketRun.git
+   git clone https://github.com/<YOUR_GITHUB_USERNAME>/BlanketRun.git
    cd BlanketRun
    git config core.hooksPath .githooks
+   git remote add upstream https://github.com/ManojSingh3003/BlanketRun.git
    ```
+3. Always sync `upstream/main` before starting work or running `npm install`, push to your fork (`origin`), and open a Pull Request into `ManojSingh3003/BlanketRun:main`.
 
 ### Stage 1 — Volunteer & "Hard Part" UX Flow Design (Hour 1–3 · Start Immediately)
 Design the exact user journeys that prove **both Hard Parts** visually in the < 3-min demo video:

@@ -11,11 +11,18 @@
 
 ## 2. Step-by-Step Playbook (What to Do & When)
 
-### Stage 0 — AWS Free Account & Budget Guardrails (Hour 0–1 · Start Immediately)
+### Stage 0 — AWS Free Account, Budget Guardrails & Fork Setup (Hour 0–1 · Start Immediately)
 1. Ensure all 4 teammates complete **WeMakeDevs + AWS Builder Center + SheerID** student verification.
-2. Create a fresh **AWS Free Account Plan** (\$100 onboarding credits, auto-protection against surprise charges).
-3. Immediately open **AWS Budgets** → create a **\$1 Cost Budget alert** emailed to all 4 teammates.
-4. Create IAM developer credentials (avoid using root account daily) and verify `aws` CLI + `sam` CLI work locally.
+2. **Fork** `https://github.com/ManojSingh3003/BlanketRun` into your own GitHub account, clone **your fork**, and add `upstream`:
+   ```powershell
+   git clone https://github.com/<YOUR_GITHUB_USERNAME>/BlanketRun.git
+   cd BlanketRun
+   git config core.hooksPath .githooks
+   git remote add upstream https://github.com/ManojSingh3003/BlanketRun.git
+   ```
+3. Create a fresh **AWS Free Account Plan** (\$100 onboarding credits, auto-protection against surprise charges).
+4. Immediately open **AWS Budgets** → create a **\$1 Cost Budget alert** emailed to all 4 teammates.
+5. Create IAM developer credentials (avoid using root account daily) and verify `aws` CLI + `sam` CLI work locally.
 
 ### Stage 1 & 2 — Deploy Empty AWS Stack & Amplify Hosting Early (Hour 2–16)
 On `feat/m4-aws-infra`:

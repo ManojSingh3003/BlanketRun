@@ -2,12 +2,20 @@
 
 > **No app code is pre-written here.** Read this complete pathway first so all 4 teammates know **what** they own, **when** to start, **which common terms** to use, and **how** to verify zero conflicts after every change.
 >
-> **One-Time Setup After Cloning (All 4 Members)**:
-> ```powershell
-> git clone https://github.com/ManojSingh3003/BlanketRun.git
-> cd BlanketRun
-> git config core.hooksPath .githooks
-> ```
+> **One-Time Setup (Owner vs. Forking Teammates)**:
+> - **Member 1 (`ManojSingh3003`, Repo Owner)** — uses feature branches directly on `origin` (GitHub does not allow forking your own personal repo):
+>   ```powershell
+>   cd c:\My_Files\PROJECTS\BlanketRun
+>   git config core.hooksPath .githooks
+>   ```
+>   Recommended GitHub setting on `ManojSingh3003/BlanketRun` (**Settings → Branches → Add branch ruleset** on `main`): require a Pull Request before merging + require `Governance, Security & Automated Tests` CI check to pass.
+> - **Members 2, 3, 4 (Teammates)** — **Fork** `https://github.com/ManojSingh3003/BlanketRun` on GitHub first, then clone your fork and add `upstream`:
+>   ```powershell
+>   git clone https://github.com/<YOUR_GITHUB_USERNAME>/BlanketRun.git
+>   cd BlanketRun
+>   git config core.hooksPath .githooks
+>   git remote add upstream https://github.com/ManojSingh3003/BlanketRun.git
+>   ```
 
 ---
 
@@ -109,8 +117,13 @@ node scripts/check-conflicts.mjs
 node scripts/check-conflicts.mjs --role member2
 ```
 
-### Safe Git Flow
-1. Pull latest `main` before starting any slice: `git checkout main; git pull origin main; git checkout -b feat/m<N>-<task>`
-2. Need something changed or audited in another member's files? **Do NOT touch their files** — write a full-context entry in [TEAM_HANDOFF.md](./TEAM_HANDOFF.md).
-3. Run `node scripts/check-conflicts.mjs --role member<N>` after every change.
-4. Sync before pushing: `git fetch origin; git rebase origin/main` → re-run conflict check → push branch (`git push -u origin feat/m<N>-<task>`) & open focused PR.
+### Safe Git Flow (Owner Branch/PR + Teammate Fork/PR)
+1. **Sync `main` before starting any slice**:
+   - **Member 1 (Owner)**: `git checkout main; git pull origin main; git checkout -b feat/m1-<task>`
+   - **Members 2–4 (Forks)**: `git checkout main; git fetch upstream; git merge upstream/main; git push origin main; git checkout -b feat/m<N>-<task>`
+2. **Respect lockfiles & shared files**: Member 1 initializes root `package.json` workspaces + `packages/shared/` first in Stage 1. Teammates must sync `upstream/main` before running `npm install` or adding packages to avoid `package-lock.json` conflicts.
+3. **Cross-member requests**: Need a change or audit in another member's files? **Do NOT touch their files** — sync `main` first, then write a full-context entry in [TEAM_HANDOFF.md](./TEAM_HANDOFF.md).
+4. **Check after every edit**: `node scripts/check-conflicts.mjs --role member<N>`
+5. **Rebase, push & open Pull Request**:
+   - **Member 1 (Owner)**: `git fetch origin; git rebase origin/main` → re-run conflict check → `git push -u origin feat/m1-<task>` → open PR into `main` and merge after CI passes.
+   - **Members 2–4 (Forks)**: `git fetch upstream; git rebase upstream/main` → re-run conflict check → `git push -u origin feat/m<N>-<task>` → open Cross-Fork PR into `ManojSingh3003/BlanketRun:main` (if conflicts appear, resolve locally, run `git rebase --continue`, and `git push --force-with-lease origin feat/m<N>-<task>`).
