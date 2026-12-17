@@ -29,7 +29,7 @@ const errors = [];
 const warnings = [];
 
 function runGit(cmd) {
-  return execSync(`git ${cmd}`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execSync(`git ${cmd}`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
 }
 
 function walkFiles(dir, out = []) {
@@ -67,7 +67,7 @@ for (const file of walkFiles(ROOT)) {
 // 3. Gather locally modified/staged files for ownership & remote overlap checks
 let changedFiles = [];
 try {
-  const diffCmd = STAGED_ONLY ? 'diff --cached --name-only' : 'status --porcelain';
+  const diffCmd = STAGED_ONLY ? 'diff --cached --name-only' : 'status --porcelain -uall';
   const raw = runGit(diffCmd);
   if (raw) {
     changedFiles = raw
