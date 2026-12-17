@@ -1,0 +1,44 @@
+# Environment & Secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*credentials*.json
+*secrets*.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+
+# Node / JS / TS
+node_modules/
+npm-debug.log*
+pnpm-debug.log*
+.next/
+dist/
+dist-test/
+build/
+out/
+coverage/
+.turbo/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+
+# Agent / Local Telemetry
+.tokenwise/
+*.log

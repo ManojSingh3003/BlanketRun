@@ -1,0 +1,52 @@
+name: BlanketRun Quality & Security CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scaffold-and-gates:
+    name: Governance, Security & Automated Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run BlanketRun validation & secret gate
+        run: node scripts/validate-gate.mjs --full
+
+      - name: Run scaffold automated tests
+        run: node --test tests/*.test.mjs
+
+      - name: Run Node/TS stack gates (if package.json exists)
+        if: hashFiles('package.json') != ''
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present
+          npm audit --audit-level=high
+
+      - name: Setup Python 3.11 (if pyproject.toml exists)
+        if: hashFiles('pyproject.toml') != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Execute Python lint, typecheck & tests
+        if: hashFiles('pyproject.toml') != ''
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if command -v ruff >/dev/null 2>&1; then ruff check .; fi
+          if command -v mypy >/dev/null 2>&1; then mypy .; fi
+          if command -v pytest >/dev/null 2>&1; then pytest -q; fi

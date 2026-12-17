@@ -1,0 +1,7 @@
+#!/bin/sh
+# BlanketRun pre-push full test & security gate
+set -e
+
+echo "[BlanketRun] Running pre-push full gate..."
+node scripts/validate-gate.mjs --full
+node --test tests/*.test.mjs

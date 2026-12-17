@@ -1,0 +1,6 @@
+#!/bin/sh
+# BlanketRun pre-commit conflict, quality & security gate
+set -e
+
+echo "[BlanketRun] Running pre-commit conflict & validation gate..."
+node scripts/check-conflicts.mjs --staged
