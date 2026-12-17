@@ -5,11 +5,11 @@ import type {
   CollectionPoint,
   CreateClaimInput,
   LedgerEvent,
-  NeedStatus,
   ShelterRequest,
   StockBundle,
 } from '@blanketrun/shared';
 import { ConflictError, NotFoundError, ValidationError } from '../domain/errors.js';
+import { deriveNeedStatus } from '../domain/needStatus.js';
 import type {
   ClaimMutationResult,
   ReallocateResult,
@@ -19,18 +19,6 @@ import type {
 import { createInitialSeed } from './seedData.js';
 
 const CLAIM_LEASE_SECONDS = 3600;
-
-function deriveNeedStatus(
-  needQty: number,
-  allocatedQty: number,
-  deliveredQty: number,
-  cancelled: boolean,
-): NeedStatus {
-  if (cancelled) return 'CANCELLED';
-  if (deliveredQty >= needQty && needQty > 0) return 'FULFILLED';
-  if (allocatedQty > 0) return 'PARTIAL';
-  return 'OPEN';
-}
 
 function clone<T>(value: T): T {
   return structuredClone(value);
