@@ -30,7 +30,17 @@
 
 ## Active Requests
 
-_No open cross-team requests yet. Ready for Stage 1 contract lock._
+### HANDOFF-001 · Use `git merge-base` in `scripts/check-conflicts.mjs` for Stacked Branches
+- **From**: Member 1 (`member1`, Backend Lead)
+- **To**: Member 4 (`member4`, Repo Scripts Owner)
+- **Target File(s)**: `scripts/check-conflicts.mjs`
+- **Status**: `OPEN`
+- **Full Context & Problem**:
+  Currently line 108 runs `git diff --name-only HEAD..origin/main`. When a teammate creates a stacked branch off an unmerged feature branch (e.g., `feat/m1-api-core` branched from `feat/m1-shared-contracts` while `package-lock.json` is not yet in `origin/main`), `HEAD..origin/main` flags files created in the parent branch as a false-positive upstream conflict.
+- **Requested Change / Exact Contract**:
+  Compute `const base = runGit('merge-base HEAD origin/main');` and diff `diff --name-only ${base} origin/main` so only files actually changed on `origin/main` since branching are flagged.
+- **Acceptance Check**:
+  `node scripts/check-conflicts.mjs --role member1` passes on a stacked branch without false-positive overlap errors.
 
 ---
 
