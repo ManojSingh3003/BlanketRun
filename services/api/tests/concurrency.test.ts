@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { BlanketRunService } from '../src/domain/blanketRunService.js';
+import { ConflictError } from '../src/domain/errors.js';
+import { routeRequest } from '../src/router.js';
+import { InMemoryTransactionalRepository } from '../src/store/inMemoryStore.js';
+
+test('10-way concurrent claim race allows exactly 1 winner and rejects 9 with 409 Conflict', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+
+  const result = await service.simulateRace({
+    bundleId: 'bnd-fleece-10',
+    requestId: 'req-yamuna-blankets',
+    qtyPerVolunteer: 6,
+    competitorCount: 10,
+  });
+
+  assert.equal(result.attempted, 10);
+  assert.equal(result.succeeded, 1);
+  assert.equal(result.conflicts, 9);
+  assert.equal(result.finalAvailableQty, 4);
+  assert.equal(result.finalReservedQty, 6);
+  assert.equal(result.finalVersion, 2);
+});
+
+test('idempotencyKey prevents duplicate deduction on retry', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+
+  const first = await service.claimBundle({
+    cpId: 'cp-north-hub',
+    bundleId: 'bnd-wool-20',
+    requestId: 'req-yamuna-blankets',
+    qty: 5,
+    expectedBundleVersion: 1,
+    volunteerId: 'vol-asha',
+    volunteerName: 'Asha',
+    idempotencyKey: 'idem-asha-001',
+  });
+
+  const retry = await service.claimBundle({
+    cpId: 'cp-north-hub',
+    bundleId: 'bnd-wool-20',
+    requestId: 'req-yamuna-blankets',
+    qty: 5,
+    expectedBundleVersion: 1,
+    volunteerId: 'vol-asha',
+    volunteerName: 'Asha',
+    idempotencyKey: 'idem-asha-001',
+  });
+
+  assert.equal(first.replayed, false);
+  assert.equal(retry.replayed, true);
+  assert.equal(first.claim.claimId, retry.claim.claimId);
+
+  const snap = await service.getSnapshot();
+  const bundle = snap.bundles.find((b) => b.bundleId === 'bnd-wool-20');
+  assert.equal(bundle?.availableQty, 15);
+});
+
+test('mid-route shelter need reduction flags IN_TRANSIT surplus and reallocates atomically', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+
+  const { claim } = await service.claimBundle({
+    cpId: 'cp-north-hub',
+    bundleId: 'bnd-wool-20',
+    requestId: 'req-yamuna-blankets',
+    qty: 12,
+    expectedBundleVersion: 1,
+    volunteerId: 'vol-kabir',
+    volunteerName: 'Kabir',
+    idempotencyKey: 'idem-kabir-001',
+  });
+
+  await service.advanceClaimStatus(claim.claimId, 'PICKED_UP', 'vol-kabir');
+  await service.advanceClaimStatus(claim.claimId, 'IN_TRANSIT', 'vol-kabir');
+
+  const update = await service.updateShelterNeed('req-yamuna-blankets', 4, false, 'shelter-yamuna');
+  assert.equal(update.impactedClaims.length, 1);
+  assert.equal(update.impactedClaims[0]?.surplusQty, 8);
+  assert.equal(update.impactedClaims[0]?.rerouteRequired, true);
+
+  const snapBefore = await service.getSnapshot();
+  assert.equal(snapBefore.rerouteSuggestions.length, 1);
+  assert.equal(snapBefore.rerouteSuggestions[0]?.candidates[0]?.requestId, 'req-oldcity-blankets');
+
+  const rerouted = await service.reallocateClaim(claim.claimId, 'req-oldcity-blankets', 'vol-kabir');
+  assert.equal(rerouted.releasedClaim.qty, 4);
+  assert.equal(rerouted.newClaim.qty, 8);
+  assert.equal(rerouted.newClaim.requestId, 'req-oldcity-blankets');
+
+  const snapAfter = await service.getSnapshot();
+  const oldReq = snapAfter.shelterRequests.find((r) => r.requestId === 'req-yamuna-blankets');
+  const newReq = snapAfter.shelterRequests.find((r) => r.requestId === 'req-oldcity-blankets');
+  assert.equal(oldReq?.allocatedQty, 4);
+  assert.equal(newReq?.allocatedQty, 8);
+});
+
+test('stale expectedBundleVersion rejects with ConflictError', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+  await assert.rejects(
+    () =>
+      service.claimBundle({
+        cpId: 'cp-north-hub',
+        bundleId: 'bnd-wool-20',
+        requestId: 'req-yamuna-blankets',
+        qty: 2,
+        expectedBundleVersion: 99,
+        volunteerId: 'vol-late',
+        volunteerName: 'Late Volunteer',
+        idempotencyKey: 'idem-late-001',
+      }),
+    ConflictError,
+  );
+});
+
+test('HTTP router enforces zod validation and returns 400 on malformed claims', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+  const res = await routeRequest(service, {
+    method: 'POST',
+    path: '/api/claims',
+    body: { cpId: 'cp-north-hub', qty: -5 },
+  });
+  assert.equal(res.statusCode, 400);
+  const body = JSON.parse(res.body) as { code: string };
+  assert.equal(body.code, 'VALIDATION_ERROR');
+});
