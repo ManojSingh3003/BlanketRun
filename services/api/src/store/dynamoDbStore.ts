@@ -17,6 +17,7 @@ import type {
   StockBundle,
 } from '@blanketrun/shared';
 import { ConflictError, NotFoundError, ValidationError } from '../domain/errors.js';
+import { deriveNeedStatus } from '../domain/needStatus.js';
 import type {
   ClaimMutationResult,
   ReallocateResult,
@@ -44,11 +45,17 @@ export class DynamoDbStockRepository implements StockRepository {
   private readonly doc: DynamoDBDocumentClient;
   private readonly tableName: string;
 
-  constructor(tableName: string, client = new DynamoDBClient({})) {
+  constructor(
+    tableName: string,
+    client = new DynamoDBClient({}),
+    docClient?: DynamoDBDocumentClient,
+  ) {
     this.tableName = tableName;
-    this.doc = DynamoDBDocumentClient.from(client, {
-      marshallOptions: { removeUndefinedValues: true },
-    });
+    this.doc =
+      docClient ??
+      DynamoDBDocumentClient.from(client, {
+        marshallOptions: { removeUndefinedValues: true },
+      });
   }
 
   async getSnapshot() {
@@ -106,14 +113,35 @@ export class DynamoDbStockRepository implements StockRepository {
       }
     }
 
-    const reqRes = await this.doc.send(
-      new GetCommand({
-        TableName: this.tableName,
-        Key: { PK: `REQ#${input.requestId}`, SK: 'META' },
-      }),
-    );
+    const [bundleRes, reqRes] = await Promise.all([
+      this.doc.send(
+        new GetCommand({
+          TableName: this.tableName,
+          Key: { PK: `CP#${input.cpId}`, SK: `BUNDLE#${input.bundleId}` },
+        }),
+      ),
+      this.doc.send(
+        new GetCommand({
+          TableName: this.tableName,
+          Key: { PK: `REQ#${input.requestId}`, SK: 'META' },
+        }),
+      ),
+    ]);
+
+    const bundle = bundleRes.Item?.data as StockBundle | undefined;
+    if (!bundle) throw new NotFoundError(`StockBundle ${input.bundleId} not found at ${input.cpId}`);
+
     const req = reqRes.Item?.data as ShelterRequest | undefined;
     if (!req) throw new NotFoundError(`ShelterRequest ${input.requestId} not found`);
+
+    if (req.category !== bundle.category) {
+      throw new ValidationError(
+        `Category mismatch: bundle is ${bundle.category}, request needs ${req.category}`,
+      );
+    }
+    if (req.needStatus === 'CANCELLED' || req.needStatus === 'FULFILLED') {
+      throw new ConflictError(`ShelterRequest ${req.requestId} is already ${req.needStatus}`);
+    }
 
     const nowIso = new Date().toISOString();
     const claimId = `clm-${randomUUID().slice(0, 8)}`;
@@ -128,7 +156,7 @@ export class DynamoDbStockRepository implements StockRepository {
       bundleId: input.bundleId,
       requestId: input.requestId,
       shelterId: req.shelterId,
-      category: req.category,
+      category: bundle.category,
       qty: input.qty,
       status: 'CLAIMED',
       surplusQty: 0,
@@ -139,6 +167,8 @@ export class DynamoDbStockRepository implements StockRepository {
       updatedAt: nowIso,
     };
 
+    const nextNeedStatus = deriveNeedStatus(req.needQty, req.allocatedQty + input.qty, req.deliveredQty, false);
+
     const ledgerEvent: LedgerEvent = {
       eventId: `evt-${randomUUID().slice(0, 8)}`,
       txId,
@@ -147,7 +177,7 @@ export class DynamoDbStockRepository implements StockRepository {
       entityId: claimId,
       delta: -input.qty,
       outcome: 'COMMITTED',
-      detail: `${input.volunteerName} claimed ${input.qty} ${req.category} for ${req.shelterName}`,
+      detail: `${input.volunteerName} claimed ${input.qty} ${bundle.category} for ${req.shelterName}`,
       timestamp: nowIso,
     };
 
@@ -193,7 +223,7 @@ export class DynamoDbStockRepository implements StockRepository {
                 ExpressionAttributeNames: { '#d': 'data' },
                 ExpressionAttributeValues: {
                   ':q': input.qty,
-                  ':st': 'PARTIAL',
+                  ':st': nextNeedStatus,
                   ':one': 1,
                   ':cancelled': 'CANCELLED',
                   ':fulfilled': 'FULFILLED',
@@ -274,53 +304,76 @@ export class DynamoDbStockRepository implements StockRepository {
       },
     ];
 
-    if (nextStatus === 'DELIVERED') {
-      const deliverable = Math.max(0, claim.qty - claim.surplusQty);
-      transactItems.push(
-        {
-          Update: {
-            TableName: this.tableName,
-            Key: { PK: `CP#${claim.cpId}`, SK: `BUNDLE#${claim.bundleId}` },
-            UpdateExpression: 'SET #d.reservedQty = #d.reservedQty - :q',
-            ConditionExpression: '#d.reservedQty >= :q',
-            ExpressionAttributeNames: { '#d': 'data' },
-            ExpressionAttributeValues: { ':q': claim.qty },
-          },
-        },
-        {
-          Update: {
-            TableName: this.tableName,
-            Key: { PK: `REQ#${claim.requestId}`, SK: 'META' },
-            UpdateExpression: 'SET #d.deliveredQty = #d.deliveredQty + :deliv, #d.needVersion = #d.needVersion + :one',
-            ExpressionAttributeNames: { '#d': 'data' },
-            ExpressionAttributeValues: { ':deliv': deliverable, ':one': 1 },
-          },
-        },
+    if (nextStatus === 'DELIVERED' || nextStatus === 'RELEASED') {
+      const reqRes = await this.doc.send(
+        new GetCommand({ TableName: this.tableName, Key: { PK: `REQ#${claim.requestId}`, SK: 'META' } }),
       );
-    } else if (nextStatus === 'RELEASED') {
-      transactItems.push(
-        {
-          Update: {
-            TableName: this.tableName,
-            Key: { PK: `CP#${claim.cpId}`, SK: `BUNDLE#${claim.bundleId}` },
-            UpdateExpression:
-              'SET #d.reservedQty = #d.reservedQty - :q, #d.availableQty = #d.availableQty + :q, #d.#v = #d.#v + :one',
-            ConditionExpression: '#d.reservedQty >= :q',
-            ExpressionAttributeNames: { '#d': 'data', '#v': 'version' },
-            ExpressionAttributeValues: { ':q': claim.qty, ':one': 1 },
+      const req = reqRes.Item?.data as ShelterRequest | undefined;
+      if (!req) throw new NotFoundError(`Linked ShelterRequest ${claim.requestId} not found`);
+
+      if (nextStatus === 'DELIVERED') {
+        const deliverable = Math.max(0, claim.qty - claim.surplusQty);
+        const nextNeedStatus = deriveNeedStatus(
+          req.needQty,
+          req.allocatedQty,
+          req.deliveredQty + deliverable,
+          req.needStatus === 'CANCELLED',
+        );
+        transactItems.push(
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: `CP#${claim.cpId}`, SK: `BUNDLE#${claim.bundleId}` },
+              UpdateExpression: 'SET #d.reservedQty = #d.reservedQty - :q',
+              ConditionExpression: '#d.reservedQty >= :q',
+              ExpressionAttributeNames: { '#d': 'data' },
+              ExpressionAttributeValues: { ':q': claim.qty },
+            },
           },
-        },
-        {
-          Update: {
-            TableName: this.tableName,
-            Key: { PK: `REQ#${claim.requestId}`, SK: 'META' },
-            UpdateExpression: 'SET #d.allocatedQty = #d.allocatedQty - :q, #d.needVersion = #d.needVersion + :one',
-            ConditionExpression: '#d.allocatedQty >= :q',
-            ExpressionAttributeNames: { '#d': 'data' },
-            ExpressionAttributeValues: { ':q': claim.qty, ':one': 1 },
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: `REQ#${claim.requestId}`, SK: 'META' },
+              UpdateExpression:
+                'SET #d.deliveredQty = #d.deliveredQty + :deliv, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
+              ExpressionAttributeNames: { '#d': 'data' },
+              ExpressionAttributeValues: { ':deliv': deliverable, ':st': nextNeedStatus, ':one': 1 },
+            },
           },
-        },
-      );
+        );
+      } else {
+        const nextAllocated = Math.max(0, req.allocatedQty - claim.qty);
+        const nextNeedStatus = deriveNeedStatus(
+          req.needQty,
+          nextAllocated,
+          req.deliveredQty,
+          req.needStatus === 'CANCELLED',
+        );
+        transactItems.push(
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: `CP#${claim.cpId}`, SK: `BUNDLE#${claim.bundleId}` },
+              UpdateExpression:
+                'SET #d.reservedQty = #d.reservedQty - :q, #d.availableQty = #d.availableQty + :q, #d.#v = #d.#v + :one',
+              ConditionExpression: '#d.reservedQty >= :q',
+              ExpressionAttributeNames: { '#d': 'data', '#v': 'version' },
+              ExpressionAttributeValues: { ':q': claim.qty, ':one': 1 },
+            },
+          },
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: `REQ#${claim.requestId}`, SK: 'META' },
+              UpdateExpression:
+                'SET #d.allocatedQty = #d.allocatedQty - :q, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
+              ConditionExpression: '#d.allocatedQty >= :q',
+              ExpressionAttributeNames: { '#d': 'data' },
+              ExpressionAttributeValues: { ':q': claim.qty, ':st': nextNeedStatus, ':one': 1 },
+            },
+          },
+        );
+      }
     }
 
     await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
@@ -341,7 +394,7 @@ export class DynamoDbStockRepository implements StockRepository {
     const updatedReq: ShelterRequest = {
       ...req,
       needQty: targetQty,
-      needStatus: cancel ? 'CANCELLED' : req.allocatedQty > 0 ? 'PARTIAL' : 'OPEN',
+      needStatus: deriveNeedStatus(targetQty, req.allocatedQty, req.deliveredQty, cancel),
       needVersion: req.needVersion + 1,
     };
 
@@ -421,6 +474,14 @@ export class DynamoDbStockRepository implements StockRepository {
     if (!claim.rerouteRequired || claim.surplusQty <= 0) {
       throw new ValidationError('Claim does not require reallocation');
     }
+    if (newReq.category !== claim.category) {
+      throw new ValidationError(
+        `Target shelter needs ${newReq.category}, claim carries ${claim.category}`,
+      );
+    }
+    if (newReq.needStatus === 'CANCELLED' || newReq.needStatus === 'FULFILLED') {
+      throw new ConflictError(`Target shelter ${newReq.shelterName} is ${newReq.needStatus}`);
+    }
 
     const transferQty = claim.surplusQty;
     const keptForOld = claim.qty - transferQty;
@@ -445,7 +506,7 @@ export class DynamoDbStockRepository implements StockRepository {
       shelterId: newReq.shelterId,
       category: claim.category,
       qty: transferQty,
-      status: 'IN_TRANSIT',
+      status: updatedOldClaim.status === 'REALLOCATED' ? 'IN_TRANSIT' : updatedOldClaim.status,
       surplusQty: 0,
       rerouteRequired: false,
       expiresAt: claim.expiresAt,
@@ -453,6 +514,19 @@ export class DynamoDbStockRepository implements StockRepository {
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+
+    const oldNextStatus = deriveNeedStatus(
+      oldReq.needQty,
+      Math.max(0, oldReq.allocatedQty - transferQty),
+      oldReq.deliveredQty,
+      oldReq.needStatus === 'CANCELLED',
+    );
+    const newNextStatus = deriveNeedStatus(
+      newReq.needQty,
+      newReq.allocatedQty + transferQty,
+      newReq.deliveredQty,
+      false,
+    );
 
     await this.doc.send(
       new TransactWriteCommand({
@@ -473,9 +547,10 @@ export class DynamoDbStockRepository implements StockRepository {
             Update: {
               TableName: this.tableName,
               Key: { PK: `REQ#${oldReq.requestId}`, SK: 'META' },
-              UpdateExpression: 'SET #d.allocatedQty = #d.allocatedQty - :q, #d.needVersion = #d.needVersion + :one',
+              UpdateExpression:
+                'SET #d.allocatedQty = #d.allocatedQty - :q, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
               ExpressionAttributeNames: { '#d': 'data' },
-              ExpressionAttributeValues: { ':q': transferQty, ':one': 1 },
+              ExpressionAttributeValues: { ':q': transferQty, ':st': oldNextStatus, ':one': 1 },
             },
           },
           {
@@ -485,7 +560,7 @@ export class DynamoDbStockRepository implements StockRepository {
               UpdateExpression:
                 'SET #d.allocatedQty = #d.allocatedQty + :q, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
               ExpressionAttributeNames: { '#d': 'data' },
-              ExpressionAttributeValues: { ':q': transferQty, ':st': 'PARTIAL', ':one': 1 },
+              ExpressionAttributeValues: { ':q': transferQty, ':st': newNextStatus, ':one': 1 },
             },
           },
           {
