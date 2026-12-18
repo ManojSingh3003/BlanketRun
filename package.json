@@ -12,7 +12,7 @@
     "dev:api": "npm --workspace=services/api run dev",
     "dev:web": "npm --workspace=apps/web run dev",
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm --workspace=@blanketrun/shared run build --if-present && npm run typecheck --workspaces --if-present",
     "lint": "npm run typecheck",
     "test": "node --test tests/*.test.mjs && npm run test --workspaces --if-present",
     "check:conflicts": "node scripts/check-conflicts.mjs",
