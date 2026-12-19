@@ -45,7 +45,7 @@
 - **From**: Member 2 (`member2`, Frontend Design/Inventory/Shelters/Map)
 - **To**: Member 4 (`member4`, Repo Scripts Owner) & Member 1 (`member1`, Root Lockfile Owner)
 - **Target File(s)**: `scripts/check-conflicts.mjs`, `package-lock.json`
-- **Status**: `OPEN`
+- **Status**: `IN_PROGRESS` (Member 1 added `apps/web/` Vite/Tailwind/Leaflet bootstrap & `package-lock.json`; Member 4 still to whitelist `apps/web/` config paths in `scripts/check-conflicts.mjs`)
 - **Full Context & Problem**:
   Root `package.json` already lists `"apps/*"` in workspaces and `"dev:web": "npm --workspace=apps/web run dev"`, but `apps/web/` does not exist yet. Right now `ROLE_OWNED_PREFIXES.member2` in `scripts/check-conflicts.mjs` does not include `apps/web/package.json`, `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/tsconfig.json`, `apps/web/src/main.tsx`, or `apps/web/src/vite-env.d.ts`, and `package-lock.json` is owned by `member1`. Without these, `member2` fails the ownership check when initializing `apps/web/` and installing React, Vite, and Leaflet.
 - **Requested Change / Exact Contract**:
