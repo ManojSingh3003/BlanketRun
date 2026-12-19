@@ -17,12 +17,26 @@ const ROLE = roleArgIdx !== -1 ? process.argv[roleArgIdx + 1] : null;
 
 const ROLE_OWNED_PREFIXES = {
   member1: ['services/api/', 'packages/shared/', 'package.json', 'package-lock.json', 'tsconfig.base.json'],
-  member2: ['apps/web/src/styles/', 'apps/web/src/components/ui/', 'apps/web/src/features/inventory/', 'apps/web/src/features/shelters/', 'apps/web/src/features/map/', 'apps/web/src/App.tsx', 'apps/web/src/lib/'],
+  member2: [
+    'apps/web/package.json',
+    'apps/web/index.html',
+    'apps/web/vite.config.ts',
+    'apps/web/tsconfig.json',
+    'apps/web/src/main.tsx',
+    'apps/web/src/vite-env.d.ts',
+    'apps/web/src/styles/',
+    'apps/web/src/components/ui/',
+    'apps/web/src/features/inventory/',
+    'apps/web/src/features/shelters/',
+    'apps/web/src/features/map/',
+    'apps/web/src/App.tsx',
+    'apps/web/src/lib/',
+  ],
   member3: ['apps/web/src/features/claims/', 'apps/web/src/features/reroute/', 'apps/web/src/features/ledger/', 'apps/web/src/features/race-demo/'],
   member4: ['infra/', 'amplify.yml', 'apps/web/e2e/', 'README.md', 'scripts/'],
 };
 
-const IGNORE_DIRS = new Set(['.git', 'node_modules', 'dist', 'dist-test', 'build', 'coverage']);
+const IGNORE_DIRS = new Set(['.git', '.aws-sam', 'node_modules', 'dist', 'dist-test', 'build', 'coverage']);
 const CONFLICT_MARKER_REGEX = /^(?:<{7}(?: |\r?\n)|={7}\r?\n|>{7} )/m;
 
 const errors = [];
@@ -105,21 +119,26 @@ if (ROLE) {
   warnings.push('Shared contract modified (packages/shared/). Member 1 must notify Members 2, 3, 4 immediately.');
 }
 
-// 5. Remote upstream overlap check (if origin/main exists)
+// 5. Remote upstream overlap check (using merge-base so stacked branches avoid false positives)
 try {
-  const remotes = runGit('remote');
-  if (remotes.split(/\r?\n/).includes('origin')) {
+  const remotes = new Set(runGit('remote').split(/\r?\n/).filter(Boolean));
+  const targetRefs = ['origin', 'upstream']
+    .filter((r) => remotes.has(r))
+    .map((r) => `${r}/main`);
+
+  for (const targetRef of targetRefs) {
     try {
-      const upstreamChanged = runGit('diff --name-only HEAD..origin/main');
+      const base = runGit(`merge-base HEAD ${targetRef}`);
+      const upstreamChanged = runGit(`diff --name-only ${base} ${targetRef}`);
       if (upstreamChanged) {
         const upstreamSet = new Set(upstreamChanged.split(/\r?\n/).filter(Boolean));
         const overlaps = changedFiles.filter((f) => upstreamSet.has(f));
         if (overlaps.length > 0) {
-          errors.push(`Potential merge conflict with origin/main on: ${overlaps.join(', ')}. Rebase/pull origin/main first.`);
+          errors.push(`Potential merge conflict with ${targetRef} on: ${overlaps.join(', ')}. Rebase/pull ${targetRef} first.`);
         }
       }
     } catch {
-      // origin/main not fetched or no common ancestor yet
+      // Remote ref not fetched or no common ancestor yet
     }
   }
 } catch {

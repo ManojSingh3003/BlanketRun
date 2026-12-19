@@ -34,6 +34,7 @@ const REQUIRED_FILES = [
   '.agents/team/member2.md',
   '.agents/team/member3.md',
   '.agents/team/member4.md',
+  'README.md',
   'references/README.md',
   'references/tools-skills-mcp-audit.md',
   'references/antigravity-customization-spec.md',
@@ -51,7 +52,7 @@ const SECRET_PATTERNS = [
   { name: 'Generic OpenAI/Anthropic Key', regex: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}\b/ },
 ];
 
-const IGNORE_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'dist-test', 'build', 'coverage']);
+const IGNORE_DIRS = new Set(['.git', '.aws-sam', 'node_modules', '.venv', 'venv', 'dist', 'dist-test', 'build', 'coverage']);
 const TEXT_EXTS = new Set([
   '.md', '.json', '.yml', '.yaml', '.mjs', '.js', '.ts', '.tsx', '.jsx',
   '.py', '.sh', '.ps1', '.toml', '.env', '.txt', '.css', '.html',
@@ -134,6 +135,7 @@ const docFiles = [
   '.agents/team/member2.md',
   '.agents/team/member3.md',
   '.agents/team/member4.md',
+  'README.md',
   'references/README.md',
 ]
   .map((p) => path.join(ROOT, p))

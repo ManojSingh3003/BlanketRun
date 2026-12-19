@@ -1,0 +1,135 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  BlanketRun $0-safe serverless backend: DynamoDB single-table (Provisioned 5/5,
+  TTL, Streams) + Node 22 Lambda Function URL + DynamoDB Stream alert processor.
+
+Parameters:
+  TableName:
+    Type: String
+    Default: BlanketRunTable
+    Description: DynamoDB single-table name matching BLANKETRUN_TABLE env var.
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS origin returned by services/api router (set to Amplify URL in prod).
+  ReadCapacityUnits:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 25
+    Description: Provisioned RCUs (capped at 25 to stay within DynamoDB Always Free).
+  WriteCapacityUnits:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 25
+    Description: Provisioned WCUs (capped at 25 to stay within DynamoDB Always Free).
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures:
+      - arm64
+    MemorySize: 256
+    Timeout: 10
+    Environment:
+      Variables:
+        BLANKETRUN_TABLE: !Ref BlanketRunTable
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+
+Resources:
+  BlanketRunTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TableName
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: !Ref ReadCapacityUnits
+        WriteCapacityUnits: !Ref WriteCapacityUnits
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  BlanketRunApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 7
+
+  BlanketRunApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: BlanketRunApiLogGroup
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      CodeUri: build/api
+      Handler: index.handler
+      Description: BlanketRun HTTP API handler exposed via Lambda Function URL.
+      LoggingConfig:
+        LogGroup: !Ref BlanketRunApiLogGroup
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+      FunctionUrlConfig:
+        # CORS headers and OPTIONS preflight are handled in services/api/src/router.ts
+        # to prevent duplicate Access-Control-Allow-Origin response headers.
+        AuthType: NONE
+
+  BlanketRunStreamLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-stream'
+      RetentionInDays: 7
+
+  BlanketRunStreamFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: BlanketRunStreamLogGroup
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-stream'
+      CodeUri: build/stream
+      Handler: index.handler
+      Description: Logs mid-route ShelterRequest reductions/cancellations from DynamoDB Streams.
+      LoggingConfig:
+        LogGroup: !Ref BlanketRunStreamLogGroup
+      Events:
+        ShelterRequestStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt BlanketRunTable.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 10
+            MaximumRetryAttempts: 2
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["MODIFY"],"dynamodb":{"NewImage":{"entityType":{"S":["SHELTER_REQUEST"]}}}}'
+
+Outputs:
+  ApiUrl:
+    Description: Public Lambda Function URL for VITE_API_URL in AWS Amplify.
+    Value: !GetAtt BlanketRunApiFunctionUrl.FunctionUrl
+  TableName:
+    Description: Provisioned DynamoDB table name.
+    Value: !Ref BlanketRunTable
+  TableStreamArn:
+    Description: DynamoDB Stream ARN feeding BlanketRunStreamFunction.
+    Value: !GetAtt BlanketRunTable.StreamArn
+  ApiFunctionName:
+    Description: API Lambda function name.
+    Value: !Ref BlanketRunApiFunction
+  StreamFunctionName:
+    Description: Stream reconciler Lambda function name.
+    Value: !Ref BlanketRunStreamFunction
