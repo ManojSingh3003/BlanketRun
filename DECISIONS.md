@@ -65,3 +65,33 @@
   - Added `./references/` verified documentation, `scripts/validate-gate.mjs`, `tests/scaffold.test.mjs`, and `.github/workflows/ci.yml`.
 - **Verification**: Validated via `node scripts/validate-gate.mjs --full` and `node --test tests/*.test.mjs`.
 - **Next Iteration**: Receive BlanketRun product requirements and lock ADR-005 (Tech Stack & Architecture).
+
+### Iteration 1 — Shared Contracts & Atomic Backend (`Member 1`)
+- **Date**: 2026-12-17
+- **Goal**: Lock Stage 1 domain contracts (`packages/shared`) and implement `services/api` with full DynamoDB/in-memory transactional parity.
+- **Changes**:
+  - Defined `CollectionPoint`, `StockBundle`, `ShelterRequest`, `Claim`, `LedgerEvent`, `zod` boundary schemas, and `haversineDistanceKm` / `computeRerouteSuggestions`.
+  - Implemented `BlanketRunService`, `InMemoryTransactionalRepository`, `DynamoDbStockRepository` (`TransactWriteCommand`, optimistic `version`, idempotency keys, TTL `expiresAt`), Lambda HTTP handler, and DynamoDB Stream alert processor.
+- **Verification**: `npm test` (including concurrent claim race & DynamoDB mock tests) and CI build green.
+
+### Iteration 2 — Accessible Dispatch UI, Relief Map & Volunteer Workflows (`Members 2 & 3`)
+- **Date**: 2026-12-18 to 2026-12-20
+- **Goal**: Build WCAG 2.2 AA frontend (`apps/web`) covering Inventory, Shelters, Leaflet Map, Claims lifecycle, Mid-Route Reroute Banner, 5-Volunteer Race Demo, and Audit Ledger.
+- **Changes**:
+  - Created semantic tokens (`tokens.css`), UI primitives (`Card`, `Button`, `Badge`, `AlertBanner`, `SkipLink`), `InventoryBoard`, `ShelterBoard`, `ReliefMap`, and visibility-aware polling in `App.tsx`.
+  - Integrated Member 3 panels (`ClaimsPanel`, `RerouteBanner`, `RaceDemoPanel`, `LedgerPanel`), fixed `remainingQty` accounting and `DELIVERED` stock conservation across both stores.
+
+### Iteration 3 — Serverless IaC, E2E Suite & Windows ESM Hardening (`Member 4`)
+- **Date**: 2026-12-19 to 2026-12-20
+- **Goal**: Configure `$0`-safe SAM + Amplify deployment and end-to-end verification.
+- **Changes**:
+  - Added `infra/template.yaml` (Provisioned `5/5` DynamoDB table capped at `25`, 7-day LogGroups, Node 22 `arm64` Lambda Function URL, filtered DynamoDB Stream), `amplify.yml`, `infra/scripts/bundle-lambdas.mjs`, `infra/scripts/seed.mjs`, and `apps/web/e2e/`.
+  - Fixed Windows Node 22 `spawnSync *.cmd EINVAL` in bundler/seeder/E2E helpers.
+
+### Iteration 4 — Pre-Demo Judge Polish & Live DynamoDB Parity Hardening
+- **Date**: 2026-12-20
+- **Goal**: Eliminate live-AWS differences and sharpen judge demo visibility before deployment & recording.
+- **Changes**:
+  - Added paginated + sorted `ScanCommand` and `CONFLICT_REJECTED` `LedgerEvent` logging on `TransactionCanceledException` in `DynamoDbStockRepository`.
+  - Exposed active storage engine (`dynamodb` vs `memory`) via `/healthz` and added a live storage badge, 4-metric Operational Summary bar, empty-table 1-click seed prompt, reset nonce cleanup, and inline SVG favicon in `apps/web`.
+  - Synced `MEMORY.md` and `DECISIONS.md` to current shipped state.

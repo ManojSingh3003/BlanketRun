@@ -65,7 +65,11 @@ export async function routeRequest(
 
   try {
     if (method === 'GET' && req.path === '/healthz') {
-      return jsonResponse(200, { ok: true, service: 'blanketrun-api' });
+      return jsonResponse(200, {
+        ok: true,
+        service: 'blanketrun-api',
+        storage: process.env.BLANKETRUN_TABLE ? 'dynamodb' : 'memory',
+      });
     }
 
     if (method === 'GET' && req.path === '/api/snapshot') {

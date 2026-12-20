@@ -23,7 +23,7 @@ import { ReliefMap } from './features/map/ReliefMap';
 import { RerouteBanner } from './features/reroute/RerouteBanner';
 import { ClaimsPanel } from './features/claims/ClaimsPanel';
 import { ShelterBoard } from './features/shelters/ShelterBoard';
-import { ApiError, fetchSnapshot, resetDemoState } from './lib/apiClient';
+import { ApiError, fetchHealth, fetchSnapshot, resetDemoState } from './lib/apiClient';
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -65,8 +65,20 @@ export function App({ slots }: AppProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [storageEngine, setStorageEngine] = useState<'dynamodb' | 'memory' | null>(null);
+  const [resetNonce, setResetNonce] = useState<number>(0);
 
   const inFlightRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    void fetchHealth()
+      .then((res) => {
+        if (res.storage) setStorageEngine(res.storage);
+      })
+      .catch(() => {
+        // Snapshot error banner handles connectivity feedback
+      });
+  }, []);
 
   const refreshSnapshot = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -148,6 +160,7 @@ export function App({ slots }: AppProps) {
       setErrorMessage(null);
       setLastSyncedAt(new Date().toLocaleTimeString());
       setSelectedCpId(fresh.collectionPoints[0]?.cpId ?? null);
+      setResetNonce((n) => n + 1);
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(`Reset failed (${err.code}): ${err.message}`);
@@ -178,6 +191,27 @@ export function App({ slots }: AppProps) {
 
   const activeActor = DEMO_ACTOR_BY_ROLE[role];
 
+  const metrics = useMemo(() => {
+    const availableStock = snapshot.bundles.reduce((sum, b) => sum + b.availableQty, 0);
+    const activeClaims = snapshot.claims.filter(
+      (c) => c.status === 'CLAIMED' || c.status === 'PICKED_UP' || c.status === 'IN_TRANSIT',
+    );
+    const inFlightUnits = activeClaims.reduce((sum, c) => sum + c.qty, 0);
+    const deliveredUnits = snapshot.shelterRequests.reduce((sum, r) => sum + r.deliveredQty, 0);
+    const unmetNeed = snapshot.shelterRequests.reduce(
+      (sum, r) =>
+        r.needStatus === 'CANCELLED' ? sum : sum + Math.max(0, r.needQty - r.allocatedQty),
+      0,
+    );
+    return {
+      availableStock,
+      activeClaimCount: activeClaims.length,
+      inFlightUnits,
+      deliveredUnits,
+      unmetNeed,
+    };
+  }, [snapshot.bundles, snapshot.claims, snapshot.shelterRequests]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <SkipLink targetId="main-content" />
@@ -185,11 +219,16 @@ export function App({ slots }: AppProps) {
       <header className="border-b border-slate-300 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
                 BlanketRun
               </h1>
               <Badge tone="info">Winter Relief Coordination</Badge>
+              {storageEngine && (
+                <Badge tone={storageEngine === 'dynamodb' ? 'success' : 'neutral'} mono>
+                  {storageEngine === 'dynamodb' ? 'Amazon DynamoDB' : 'In-Memory Parity'}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-slate-600">
               {lastSyncedAt
@@ -266,10 +305,72 @@ export function App({ slots }: AppProps) {
           </AlertBanner>
         )}
 
+        {!loading && !errorMessage && snapshot.collectionPoints.length === 0 && (
+          <AlertBanner
+            tone="info"
+            title="Database Ready — No Winter Relief Stock Loaded Yet"
+            action={
+              <Button
+                variant="primary"
+                onClick={() => void handleResetSeedData()}
+                disabled={resetting}
+                aria-busy={resetting}
+              >
+                {resetting ? 'Loading Seed...' : 'Load Winter Relief Seed Data'}
+              </Button>
+            }
+          >
+            Your backend is connected cleanly. Click{' '}
+            <strong>Load Winter Relief Seed Data</strong> to populate starter
+            CollectionPoints, StockBundles, and ShelterRequests.
+          </AlertBanner>
+        )}
+
+        <section aria-label="Live operational summary">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+              <dt className="text-xs font-semibold text-slate-600">
+                Available Stock
+              </dt>
+              <dd className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {metrics.availableStock}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+              <dt className="text-xs font-semibold text-slate-600">
+                Active Claims
+              </dt>
+              <dd className="mt-1 text-2xl font-extrabold text-blue-800 tabular-nums">
+                {metrics.activeClaimCount}{' '}
+                <span className="text-xs font-semibold text-slate-600">
+                  ({metrics.inFlightUnits} items)
+                </span>
+              </dd>
+            </div>
+            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+              <dt className="text-xs font-semibold text-slate-600">
+                Delivered
+              </dt>
+              <dd className="mt-1 text-2xl font-extrabold text-green-800 tabular-nums">
+                {metrics.deliveredUnits}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+              <dt className="text-xs font-semibold text-slate-600">
+                Open Shelter Need
+              </dt>
+              <dd className="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">
+                {metrics.unmetNeed}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
         {/* Member 3 Mount Slot 1: RerouteBanner */}
         <div data-slot="reroute-banner">
           {slots?.rerouteBanner ?? (
             <RerouteBanner
+              key={`reroute-${resetNonce}`}
               rerouteSuggestions={snapshot.rerouteSuggestions}
               claims={snapshot.claims}
               shelterRequests={snapshot.shelterRequests}
@@ -320,6 +421,7 @@ export function App({ slots }: AppProps) {
           <div data-slot="claims-panel">
             {slots?.claimsPanel ?? (
               <ClaimsPanel
+                key={`claims-${resetNonce}`}
                 claims={snapshot.claims}
                 collectionPoints={snapshot.collectionPoints}
                 bundles={snapshot.bundles}
@@ -336,6 +438,7 @@ export function App({ slots }: AppProps) {
           <div data-slot="race-demo-panel">
             {slots?.raceDemoPanel ?? (
               <RaceDemoPanel
+                key={`race-${resetNonce}`}
                 bundles={snapshot.bundles}
                 shelterRequests={snapshot.shelterRequests}
                 role={role}

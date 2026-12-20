@@ -4,6 +4,7 @@ import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
   GetCommand,
+  PutCommand,
   ScanCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
@@ -61,8 +62,18 @@ export class DynamoDbStockRepository implements StockRepository {
   async getSnapshot() {
     // ponytail: bounded Scan fits hackathon dataset (<1k items) in Always Free 25 RCU;
     // ceiling: >5k items -> replace with GSI1 Query per entityType.
-    const res = await this.doc.send(new ScanCommand({ TableName: this.tableName }));
-    const items = res.Items ?? [];
+    const items: Record<string, unknown>[] = [];
+    let exclusiveStartKey: Record<string, unknown> | undefined = undefined;
+    do {
+      const res = await this.doc.send(
+        new ScanCommand({
+          TableName: this.tableName,
+          ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+        }),
+      );
+      items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+      exclusiveStartKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (exclusiveStartKey);
 
     const collectionPoints: CollectionPoint[] = [];
     const bundles: StockBundle[] = [];
@@ -90,6 +101,10 @@ export class DynamoDbStockRepository implements StockRepository {
       }
     }
 
+    collectionPoints.sort((a, b) => a.cpId.localeCompare(b.cpId));
+    bundles.sort((a, b) => a.bundleId.localeCompare(b.bundleId));
+    shelterRequests.sort((a, b) => a.requestId.localeCompare(b.requestId));
+    claims.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     ledger.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     return { collectionPoints, bundles, shelterRequests, claims, ledger: ledger.slice(0, 100) };
   }
@@ -246,8 +261,49 @@ export class DynamoDbStockRepository implements StockRepository {
       );
     } catch (err) {
       if (isTransactionCanceled(err)) {
+        const conflictTs = new Date().toISOString();
+        const conflictTxId = `tx-${randomUUID().slice(0, 8)}`;
+        const [, freshRes] = await Promise.allSettled([
+          this.doc.send(
+            new PutCommand({
+              TableName: this.tableName,
+              Item: {
+                PK: `LEDGER#${conflictTs.slice(0, 10)}`,
+                SK: `${conflictTs}#${conflictTxId}`,
+                entityType: 'LEDGER',
+                data: {
+                  eventId: `evt-${randomUUID().slice(0, 8)}`,
+                  txId: conflictTxId,
+                  action: 'CLAIM_CONFLICT',
+                  actorId: input.volunteerId,
+                  entityId: input.bundleId,
+                  delta: 0,
+                  outcome: 'CONFLICT_REJECTED',
+                  detail: `Atomic transaction rejected for bundle ${input.bundleId} (expected v${input.expectedBundleVersion})`,
+                  timestamp: conflictTs,
+                } satisfies LedgerEvent,
+              },
+            }),
+          ),
+          this.doc.send(
+            new GetCommand({
+              TableName: this.tableName,
+              Key: { PK: `CP#${input.cpId}`, SK: `BUNDLE#${input.bundleId}` },
+            }),
+          ),
+        ]);
+        const freshBundle =
+          freshRes.status === 'fulfilled'
+            ? (freshRes.value?.Item?.data as StockBundle | undefined)
+            : undefined;
         throw new ConflictError(
-          `Atomic transaction rejected for bundle ${input.bundleId} (stale version or insufficient stock).`,
+          freshBundle
+            ? `Bundle updated by another volunteer (expected v${input.expectedBundleVersion}, live v${freshBundle.version}). Refresh and retry.`
+            : `Atomic transaction rejected for bundle ${input.bundleId} (stale version or insufficient stock).`,
+          {
+            liveAvailableQty: freshBundle?.availableQty ?? bundle.availableQty,
+            liveVersion: freshBundle?.version ?? bundle.version,
+          },
         );
       }
       throw err;

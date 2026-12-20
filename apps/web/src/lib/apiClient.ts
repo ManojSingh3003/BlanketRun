@@ -115,6 +115,16 @@ export interface CreateClaimResponse {
   [key: string]: unknown;
 }
 
+export interface HealthResponse {
+  ok: boolean;
+  service: string;
+  storage?: 'dynamodb' | 'memory';
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return requestJson<HealthResponse>('/healthz');
+}
+
 export function fetchSnapshot(): Promise<SnapshotResponse> {
   return requestJson<SnapshotResponse>('/api/snapshot');
 }

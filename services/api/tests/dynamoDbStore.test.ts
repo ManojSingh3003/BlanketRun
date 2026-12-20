@@ -56,6 +56,39 @@ test('DynamoDbStockRepository createClaimAtomic builds TransactWriteCommand and 
 
   const txCall = sent.find((c) => c.name === 'TransactWriteCommand');
   assert.ok(txCall, 'Expected TransactWriteCommand to be dispatched');
+  const conflictLedgerCall = sent.find((c) => c.name === 'PutCommand');
+  assert.ok(conflictLedgerCall, 'Expected CONFLICT_REJECTED LedgerEvent PutCommand on 409');
+});
+
+test('DynamoDbStockRepository getSnapshot paginates and sorts entities deterministically', async () => {
+  let calls = 0;
+  const { doc } = createMockDocClient(async (cmd) => {
+    if (cmd.constructor.name === 'ScanCommand') {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          Items: [
+            { entityType: 'COLLECTION_POINT', data: { cpId: 'cp-b', name: 'B', address: 'B', lat: 28.6, lng: 77.2 } },
+          ],
+          LastEvaluatedKey: { PK: 'CP#cp-b', SK: 'META' },
+        };
+      }
+      return {
+        Items: [
+          { entityType: 'COLLECTION_POINT', data: { cpId: 'cp-a', name: 'A', address: 'A', lat: 28.6, lng: 77.2 } },
+        ],
+      };
+    }
+    return {};
+  });
+
+  const repo = new DynamoDbStockRepository('BlanketRunTable', undefined, doc);
+  const snap = await repo.getSnapshot();
+  assert.equal(calls, 2);
+  assert.deepEqual(
+    snap.collectionPoints.map((cp) => cp.cpId),
+    ['cp-a', 'cp-b'],
+  );
 });
 
 test('DynamoDbStockRepository rejects mismatched item categories with 400 ValidationError', async () => {

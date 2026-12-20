@@ -6,7 +6,7 @@
 
 - **Project Name**: BlanketRun (`Blanket Run` — Winter Hacks, WeMakeDevs × AWS, Dec 17–20, 2026)
 - **Root Directory**: `c:\My_Files\PROJECTS\BlanketRun`
-- **Status**: Pathway, Governance & \$0 Architecture Blueprint locked; **application code intentionally not written yet** so the 4 teammates build & commit their owned slices cleanly per `TEAM_PLAN.md`.
+- **Status**: Full monorepo application implemented & integrated across Members 1–4 (`packages/shared`, `services/api`, `apps/web`, `infra`); hardened for live AWS DynamoDB parity and Windows ESM Lambda bundling; awaiting final AWS SAM + Amplify deployment and `< 3 min` demo video submission.
 - **Team Size & Budget**: Team of 4 students; **$0 budget** (fresh AWS Free Account Plan + Always Free quotas + 100% open-source libraries).
 - **Problem Statement**: Turn donated winter blankets/jackets at collection points into trackable shelter deliveries; solve **(1) concurrent double-claims** and **(2) mid-route shelter need changes**.
 - **Locked Tech Stack (ADR-005)**:
@@ -47,9 +47,9 @@
 - Ponytail minimalism never overrides **trust-boundary validation**, **data-loss protection**, **OWASP security**, or **WCAG 2.2 AA accessibility**.
 - All technical references in `./references/` must be verified against official docs or inspected local artifacts.
 
-## 5. Open Questions / Next Inputs Needed from User
-
-- [x] Product vision, hackathon rules & problem statement locked (`Winter Hacks` — `Blanket Run`)
-- [x] Tech stack locked at $0 AWS Free Tier (ADR-005)
-- [ ] Teammate GitHub handles / branch assignments mapped in `TEAM_PLAN.md`
-- [ ] Fresh AWS Free Account Plan created + `$1` AWS Budget alarm configured + SheerID student verification completed by all 4 members
+## 5. Current Pre-Submission Action Items
+  - [x] Product vision, hackathon rules & problem statement locked (`Winter Hacks` — `Blanket Run`)
+  - [x] Tech stack locked at $0 AWS Free Tier (ADR-005)
+  - [x] Full monorepo implemented, cross-checked, and verified locally (`validate-gate`, unit tests, infra tests, E2E suite)
+  - [ ] Fresh AWS Free Account Plan verified + `$1` AWS Budget alarm configured + SheerID student verification completed by all 4 members
+  - [ ] Deploy `infra/template.yaml` via SAM, deploy `apps/web` via AWS Amplify Hosting, seed DynamoDB, update `README.md` Section 6 URLs, record `< 3 min` YouTube video, and submit
