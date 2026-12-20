@@ -66,10 +66,7 @@ function ShelterRequestRow({
   const remainingQty =
     request.needStatus === 'CANCELLED'
       ? 0
-      : Math.max(
-          0,
-          request.needQty - request.allocatedQty - request.deliveredQty,
-        );
+      : Math.max(0, request.needQty - request.allocatedQty);
 
   const parsedNewQty = Number.parseInt(cutQtyInput, 10);
   const isValidNewQty =

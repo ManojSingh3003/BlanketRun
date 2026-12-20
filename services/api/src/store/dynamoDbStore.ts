@@ -270,6 +270,9 @@ export class DynamoDbStockRepository implements StockRepository {
     const updated: Claim = {
       ...claim,
       status: nextStatus,
+      ...(nextStatus === 'DELIVERED' || nextStatus === 'RELEASED'
+        ? { surplusQty: 0, rerouteRequired: false }
+        : {}),
       version: claim.version + 1,
       updatedAt: new Date().toISOString(),
     };
@@ -313,9 +316,11 @@ export class DynamoDbStockRepository implements StockRepository {
 
       if (nextStatus === 'DELIVERED') {
         const deliverable = Math.max(0, claim.qty - claim.surplusQty);
+        const returnedSurplus = claim.qty - deliverable;
+        const nextAllocated = Math.max(0, req.allocatedQty - returnedSurplus);
         const nextNeedStatus = deriveNeedStatus(
           req.needQty,
-          req.allocatedQty,
+          nextAllocated,
           req.deliveredQty + deliverable,
           req.needStatus === 'CANCELLED',
         );
@@ -324,10 +329,14 @@ export class DynamoDbStockRepository implements StockRepository {
             Update: {
               TableName: this.tableName,
               Key: { PK: `CP#${claim.cpId}`, SK: `BUNDLE#${claim.bundleId}` },
-              UpdateExpression: 'SET #d.reservedQty = #d.reservedQty - :q',
+              UpdateExpression:
+                returnedSurplus > 0
+                  ? 'SET #d.reservedQty = #d.reservedQty - :q, #d.availableQty = #d.availableQty + :ret, #d.#v = #d.#v + :one'
+                  : 'SET #d.reservedQty = #d.reservedQty - :q',
               ConditionExpression: '#d.reservedQty >= :q',
-              ExpressionAttributeNames: { '#d': 'data' },
-              ExpressionAttributeValues: { ':q': claim.qty },
+              ExpressionAttributeNames: returnedSurplus > 0 ? { '#d': 'data', '#v': 'version' } : { '#d': 'data' },
+              ExpressionAttributeValues:
+                returnedSurplus > 0 ? { ':q': claim.qty, ':ret': returnedSurplus, ':one': 1 } : { ':q': claim.qty },
             },
           },
           {
@@ -335,9 +344,14 @@ export class DynamoDbStockRepository implements StockRepository {
               TableName: this.tableName,
               Key: { PK: `REQ#${claim.requestId}`, SK: 'META' },
               UpdateExpression:
-                'SET #d.deliveredQty = #d.deliveredQty + :deliv, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
+                returnedSurplus > 0
+                  ? 'SET #d.deliveredQty = #d.deliveredQty + :deliv, #d.allocatedQty = #d.allocatedQty - :ret, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one'
+                  : 'SET #d.deliveredQty = #d.deliveredQty + :deliv, #d.needStatus = :st, #d.needVersion = #d.needVersion + :one',
               ExpressionAttributeNames: { '#d': 'data' },
-              ExpressionAttributeValues: { ':deliv': deliverable, ':st': nextNeedStatus, ':one': 1 },
+              ExpressionAttributeValues:
+                returnedSurplus > 0
+                  ? { ':deliv': deliverable, ':ret': returnedSurplus, ':st': nextNeedStatus, ':one': 1 }
+                  : { ':deliv': deliverable, ':st': nextNeedStatus, ':one': 1 },
             },
           },
         );

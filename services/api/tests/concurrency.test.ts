@@ -124,3 +124,34 @@ test('HTTP router enforces zod validation and returns 400 on malformed claims', 
   const body = JSON.parse(res.body) as { code: string };
   assert.equal(body.code, 'VALIDATION_ERROR');
 });
+
+test('delivering a claim with mid-route surplus conserves stock and fulfills reduced need', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+  const { claim } = await service.claimBundle({
+    cpId: 'cp-north-hub',
+    bundleId: 'bnd-wool-20',
+    requestId: 'req-yamuna-blankets',
+    qty: 12,
+    expectedBundleVersion: 1,
+    volunteerId: 'vol-conserve',
+    volunteerName: 'Conserve Runner',
+    idempotencyKey: 'idem-conserve-001',
+  });
+
+  await service.advanceClaimStatus(claim.claimId, 'PICKED_UP', 'vol-conserve');
+  await service.advanceClaimStatus(claim.claimId, 'IN_TRANSIT', 'vol-conserve');
+  await service.updateShelterNeed('req-yamuna-blankets', 4, false, 'shelter-yamuna');
+
+  const delivered = await service.advanceClaimStatus(claim.claimId, 'DELIVERED', 'vol-conserve');
+  assert.equal(delivered.surplusQty, 0);
+  assert.equal(delivered.rerouteRequired, false);
+
+  const snap = await service.getSnapshot();
+  const bundle = snap.bundles.find((b) => b.bundleId === 'bnd-wool-20');
+  const req = snap.shelterRequests.find((r) => r.requestId === 'req-yamuna-blankets');
+  assert.equal(bundle?.availableQty, 16);
+  assert.equal(bundle?.reservedQty, 0);
+  assert.equal(req?.allocatedQty, 4);
+  assert.equal(req?.deliveredQty, 4);
+  assert.equal(req?.needStatus, 'FULFILLED');
+});

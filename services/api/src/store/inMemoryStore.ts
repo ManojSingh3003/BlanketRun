@@ -201,7 +201,13 @@ export class InMemoryTransactionalRepository implements StockRepository {
 
     if (nextStatus === 'DELIVERED') {
       const deliverable = Math.max(0, claim.qty - claim.surplusQty);
+      const returnedSurplus = claim.qty - deliverable;
       bundle.reservedQty = Math.max(0, bundle.reservedQty - claim.qty);
+      if (returnedSurplus > 0) {
+        bundle.availableQty += returnedSurplus;
+        bundle.version += 1;
+        req.allocatedQty = Math.max(0, req.allocatedQty - returnedSurplus);
+      }
       req.deliveredQty += deliverable;
       req.needStatus = deriveNeedStatus(
         req.needQty,
@@ -210,6 +216,8 @@ export class InMemoryTransactionalRepository implements StockRepository {
         req.needStatus === 'CANCELLED',
       );
       req.needVersion += 1;
+      claim.surplusQty = 0;
+      claim.rerouteRequired = false;
     } else if (nextStatus === 'RELEASED') {
       bundle.reservedQty = Math.max(0, bundle.reservedQty - claim.qty);
       bundle.availableQty += claim.qty;
@@ -222,6 +230,8 @@ export class InMemoryTransactionalRepository implements StockRepository {
         req.needStatus === 'CANCELLED',
       );
       req.needVersion += 1;
+      claim.surplusQty = 0;
+      claim.rerouteRequired = false;
     }
 
     claim.status = nextStatus;

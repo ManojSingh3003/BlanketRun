@@ -30,11 +30,17 @@
 
 ## Active Requests
 
+_No open handoff requests right now._
+
+---
+
+## Completed Requests Archive
+
 ### HANDOFF-003 · Wire Member 3 Panels into `apps/web/src/App.tsx`
 - **From**: Member 3 (`member3`, Volunteer Route, Reroute, Race Demo & Ledger)
 - **To**: Member 2 (`member2`, Frontend Shell Owner)
 - **Target File(s)**: `apps/web/src/App.tsx`
-- **Status**: `OPEN`
+- **Status**: `DONE (feat/m2-m3-wire-and-audit-fixes)`
 - **Full Context & Problem**:
   All 4 Member 3 feature components are implemented on branch `feat/m3-volunteer-flows`:
   - `apps/web/src/features/reroute/RerouteBanner.tsx`
@@ -93,10 +99,6 @@
   1. `npm run typecheck && npm run build` passes with zero errors.
   2. In the browser, claiming a bundle populates `ClaimsPanel`, cutting shelter need while `IN_TRANSIT` displays `RerouteBanner` with 1-Tap Reroute, clicking `"Simulate 5 Volunteers Claiming Simultaneously"` renders `1 Committed (201) vs 4 Rejected (409 Conflict)`, and `LedgerPanel` shows filterable `COMMITTED` / `CONFLICT_REJECTED` / `REPLAYED` rows.
   3. `node scripts/check-conflicts.mjs --role member2` passes.
-
----
-
-## Completed Requests Archive
 
 ### HANDOFF-001 · Use `git merge-base` in `scripts/check-conflicts.mjs` for Stacked Branches
 - **From**: Member 1 (`member1`, Backend Lead)
