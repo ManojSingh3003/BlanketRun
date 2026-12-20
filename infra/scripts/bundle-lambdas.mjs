@@ -12,12 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const INFRA_BUILD = path.join(ROOT, 'infra', 'build');
-const ESBUILD_BIN = path.join(
-  ROOT,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'esbuild.cmd' : 'esbuild',
-);
+const ESBUILD_JS = path.join(ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild');
 
 const LAMBDA_TARGETS = [
   {
@@ -32,7 +27,7 @@ const LAMBDA_TARGETS = [
   },
 ];
 
-if (!fs.existsSync(ESBUILD_BIN)) {
+if (!fs.existsSync(ESBUILD_JS)) {
   console.error(
     '[bundle-lambdas] Missing esbuild binary. Run `npm ci` at the repository root first.',
   );
@@ -40,10 +35,10 @@ if (!fs.existsSync(ESBUILD_BIN)) {
 }
 
 // Ensure workspace package @blanketrun/shared has compiled dist/index.js for esbuild resolution.
-const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-execFileSync(npmBin, ['--workspace=@blanketrun/shared', 'run', 'build'], {
+execFileSync('npm', ['--workspace=@blanketrun/shared', 'run', 'build'], {
   cwd: ROOT,
   stdio: 'inherit',
+  shell: process.platform === 'win32',
 });
 
 const esmCreateRequireBanner =
@@ -55,8 +50,9 @@ for (const target of LAMBDA_TARGETS) {
 
   const outFile = path.join(target.outDir, 'index.mjs');
   execFileSync(
-    ESBUILD_BIN,
+    process.execPath,
     [
+      ESBUILD_JS,
       target.entry,
       '--bundle',
       '--platform=node',

@@ -49,15 +49,13 @@ async function seedDirectDynamo(targetTable) {
 
   const repoPath = path.join(ROOT, 'services', 'api', 'dist', 'store', 'dynamoDbStore.js');
   if (!fs.existsSync(repoPath)) {
-    const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    execFileSync(npmBin, ['--workspace=@blanketrun/shared', 'run', 'build'], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
-    execFileSync(npmBin, ['--workspace=@blanketrun/api', 'run', 'build'], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
+    for (const ws of ['@blanketrun/shared', '@blanketrun/api']) {
+      execFileSync('npm', [`--workspace=${ws}`, 'run', 'build'], {
+        cwd: ROOT,
+        stdio: 'inherit',
+        shell: process.platform === 'win32',
+      });
+    }
   }
 
   const { DynamoDbStockRepository } = await import(pathToFileURL(repoPath).href);
