@@ -58,9 +58,12 @@ function ensureBuilt(targetArtifact, workspaceNames) {
       `Missing ${path.relative(ROOT, targetArtifact)} and node_modules. Run \`npm ci && npm run build\` first.`,
     );
   }
-  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   for (const ws of workspaceNames) {
-    execFileSync(npmBin, [`--workspace=${ws}`, 'run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+    execFileSync('npm', [`--workspace=${ws}`, 'run', 'build'], {
+      cwd: ROOT,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
   }
 }
 
