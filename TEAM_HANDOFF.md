@@ -30,7 +30,69 @@
 
 ## Active Requests
 
-_No open handoff requests right now._
+### HANDOFF-003 · Wire Member 3 Panels into `apps/web/src/App.tsx`
+- **From**: Member 3 (`member3`, Volunteer Route, Reroute, Race Demo & Ledger)
+- **To**: Member 2 (`member2`, Frontend Shell Owner)
+- **Target File(s)**: `apps/web/src/App.tsx`
+- **Status**: `OPEN`
+- **Full Context & Problem**:
+  All 4 Member 3 feature components are implemented on branch `feat/m3-volunteer-flows`:
+  - `apps/web/src/features/reroute/RerouteBanner.tsx`
+  - `apps/web/src/features/claims/ClaimsPanel.tsx`
+  - `apps/web/src/features/race-demo/RaceDemoPanel.tsx`
+  - `apps/web/src/features/ledger/LedgerPanel.tsx`
+  `App.tsx` already exposes `data-slot="reroute-banner"`, `data-slot="claims-panel"`, `data-slot="race-demo-panel"`, and `data-slot="ledger-panel"` fallback slots. Per strict ownership, `member3` did not edit `App.tsx`.
+- **Requested Change / Exact Contract**:
+  Import the 4 components in `apps/web/src/App.tsx` and mount them as the default content when `slots?.<name>` is not provided:
+  ```tsx
+  import { ClaimsPanel } from './features/claims/ClaimsPanel';
+  import { LedgerPanel } from './features/ledger/LedgerPanel';
+  import { RaceDemoPanel } from './features/race-demo/RaceDemoPanel';
+  import { RerouteBanner } from './features/reroute/RerouteBanner';
+  ```
+  - `rerouteBanner`:
+    ```tsx
+    <RerouteBanner
+      rerouteSuggestions={snapshot.rerouteSuggestions}
+      claims={snapshot.claims}
+      shelterRequests={snapshot.shelterRequests}
+      role={role}
+      actorId={activeActor.id}
+      onRefresh={refreshSnapshot}
+      onConflict={setConflictBanner}
+    />
+    ```
+  - `claimsPanel`:
+    ```tsx
+    <ClaimsPanel
+      claims={snapshot.claims}
+      collectionPoints={snapshot.collectionPoints}
+      bundles={snapshot.bundles}
+      shelterRequests={snapshot.shelterRequests}
+      role={role}
+      actorId={activeActor.id}
+      loading={loading}
+      onRefresh={refreshSnapshot}
+      onConflict={setConflictBanner}
+    />
+    ```
+  - `raceDemoPanel`:
+    ```tsx
+    <RaceDemoPanel
+      bundles={snapshot.bundles}
+      shelterRequests={snapshot.shelterRequests}
+      role={role}
+      onRefresh={refreshSnapshot}
+    />
+    ```
+  - `ledgerPanel`:
+    ```tsx
+    <LedgerPanel ledger={snapshot.ledger} loading={loading} />
+    ```
+- **Acceptance Check**:
+  1. `npm run typecheck && npm run build` passes with zero errors.
+  2. In the browser, claiming a bundle populates `ClaimsPanel`, cutting shelter need while `IN_TRANSIT` displays `RerouteBanner` with 1-Tap Reroute, clicking `"Simulate 5 Volunteers Claiming Simultaneously"` renders `1 Committed (201) vs 4 Rejected (409 Conflict)`, and `LedgerPanel` shows filterable `COMMITTED` / `CONFLICT_REJECTED` / `REPLAYED` rows.
+  3. `node scripts/check-conflicts.mjs --role member2` passes.
 
 ---
 
