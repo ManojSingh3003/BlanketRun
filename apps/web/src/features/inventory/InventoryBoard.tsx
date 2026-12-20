@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type {
   CollectionPoint,
+  ItemCategory,
   ShelterRequest,
   StockBundle,
   UserRole,
@@ -12,8 +13,12 @@ import { Card } from '../../components/ui/Card';
 import {
   ApiConflictError,
   ApiError,
+  createBundle,
   createClaim,
 } from '../../lib/apiClient';
+
+type CategoryFilter = 'ALL' | ItemCategory;
+const CATEGORY_OPTIONS: readonly CategoryFilter[] = ['ALL', 'blankets', 'jackets', 'thermals'];
 
 export interface InventoryBoardProps {
   collectionPoints: CollectionPoint[];
@@ -188,12 +193,14 @@ function StockBundleRow({
             {eligibleShelters.length === 0 ? (
               <option value="">No open {bundle.category} requests</option>
             ) : (
-              eligibleShelters.map((req) => (
-                <option key={req.requestId} value={req.requestId}>
-                  {req.shelterName} ({req.urgency} · {req.needStatus} · need{' '}
-                  {req.needQty})
-                </option>
-              ))
+              eligibleShelters.map((req) => {
+                const rem = Math.max(0, req.needQty - req.allocatedQty);
+                return (
+                  <option key={req.requestId} value={req.requestId}>
+                    {req.shelterName} ({req.urgency} · {req.needStatus} · {rem} needed)
+                  </option>
+                );
+              })
             )}
           </select>
         </div>
@@ -245,16 +252,187 @@ export function InventoryBoard({
   onConflict,
 }: InventoryBoardProps) {
   const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
+  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [newCpId, setNewCpId] = useState<string>('');
+  const [newCategory, setNewCategory] = useState<ItemCategory>('blankets');
+  const [newSize, setNewSize] = useState<string>('Adult M/L');
+  const [newLabel, setNewLabel] = useState<string>('');
+  const [newQty, setNewQty] = useState<string>('12');
+  const [addingBundle, setAddingBundle] = useState<boolean>(false);
+
   const canClaim = role === 'VOLUNTEER' || role === 'COORDINATOR';
+  const canLogDonation = role === 'COORDINATOR';
+  const activeNewCpId = collectionPoints.some((cp) => cp.cpId === newCpId)
+    ? newCpId
+    : (selectedCpId ?? collectionPoints[0]?.cpId ?? '');
+
+  async function handleLogDonation(e: React.FormEvent) {
+    e.preventDefault();
+    const parsedQty = Number.parseInt(newQty, 10);
+    if (!activeNewCpId || !newLabel.trim() || !newSize.trim() || !Number.isInteger(parsedQty) || parsedQty < 1) {
+      return;
+    }
+    setAddingBundle(true);
+    try {
+      const created = await createBundle(
+        {
+          cpId: activeNewCpId,
+          category: newCategory,
+          size: newSize.trim(),
+          label: newLabel.trim(),
+          qty: parsedQty,
+          actorId: volunteerId,
+        },
+        role,
+      );
+      setNotice({
+        tone: 'success',
+        title: 'Donation logged atomically',
+        message: `Added ${created.availableQty} ${created.category} (${created.label}) at ${created.cpId}.`,
+      });
+      setNewLabel('');
+      setShowAddForm(false);
+      await onRefresh();
+    } catch (err) {
+      setNotice({
+        tone: 'error',
+        title: err instanceof ApiError ? `Intake failed (${err.code})` : 'Intake failed',
+        message: err instanceof Error ? err.message : 'Unable to log donated StockBundle.',
+      });
+    } finally {
+      setAddingBundle(false);
+    }
+  }
 
   return (
     <Card
       title="Collection Points & StockBundles"
       subtitle="Optimistic-locked winter relief stock ready for volunteer pickup"
       headerAction={
-        <Badge tone="neutral">{bundles.length} StockBundles</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral">{bundles.length} StockBundles</Badge>
+          {canLogDonation && (
+            <Button
+              variant="secondary"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="px-2.5 py-1 text-xs"
+            >
+              {showAddForm ? 'Close Form' : '+ Log Donation'}
+            </Button>
+          )}
+        </div>
       }
     >
+      {canLogDonation && showAddForm && (
+        <form
+          onSubmit={(e) => void handleLogDonation(e)}
+          className="mb-4 space-y-2.5 rounded-lg border border-blue-300 bg-blue-50/50 p-3"
+        >
+          <p className="text-xs font-bold text-slate-900">
+            Log Incoming Winter Donation (DynamoDB STOCK_ADDED)
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label htmlFor="new-bundle-cp" className="mb-1 block text-xs font-semibold text-slate-700">
+                CollectionPoint
+              </label>
+              <select
+                id="new-bundle-cp"
+                value={activeNewCpId}
+                onChange={(e) => setNewCpId(e.target.value)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+              >
+                {collectionPoints.map((cp) => (
+                  <option key={cp.cpId} value={cp.cpId}>
+                    {cp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-bundle-cat" className="mb-1 block text-xs font-semibold text-slate-700">
+                Category
+              </label>
+              <select
+                id="new-bundle-cat"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value as ItemCategory)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+              >
+                <option value="blankets">blankets</option>
+                <option value="jackets">jackets</option>
+                <option value="thermals">thermals</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-bundle-label" className="mb-1 block text-xs font-semibold text-slate-700">
+                Bundle Label
+              </label>
+              <input
+                id="new-bundle-label"
+                type="text"
+                required
+                placeholder="e.g. Merino Thermal Pack"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2.5 text-xs text-slate-900"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="new-bundle-size" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Size
+                </label>
+                <input
+                  id="new-bundle-size"
+                  type="text"
+                  required
+                  value={newSize}
+                  onChange={(e) => setNewSize(e.target.value)}
+                  className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+                />
+              </div>
+              <div>
+                <label htmlFor="new-bundle-qty" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Qty
+                </label>
+                <input
+                  id="new-bundle-qty"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  required
+                  value={newQty}
+                  onChange={(e) => setNewQty(e.target.value)}
+                  className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+                />
+              </div>
+            </div>
+          </div>
+          <Button type="submit" variant="primary" disabled={addingBundle} aria-busy={addingBundle}>
+            {addingBundle ? 'Saving Bundle...' : 'Add Donated Stock'}
+          </Button>
+        </form>
+      )}
+
+      <div
+        role="group"
+        aria-label="Filter stock bundles by category"
+        className="mb-3 flex flex-wrap items-center gap-1.5"
+      >
+        {CATEGORY_OPTIONS.map((cat) => (
+          <Button
+            key={cat}
+            variant={categoryFilter === cat ? 'primary' : 'secondary'}
+            aria-pressed={categoryFilter === cat}
+            onClick={() => setCategoryFilter(cat)}
+            className="px-2.5 py-1 text-xs"
+          >
+            {cat === 'ALL' ? 'All Categories' : cat}
+          </Button>
+        ))}
+      </div>
       {!canClaim && (
         <AlertBanner tone="info" className="mb-3">
           Viewing as <strong>SHELTER</strong>. Switch role to{' '}
@@ -285,7 +463,11 @@ export function InventoryBoard({
       ) : (
         <div className="space-y-4">
           {collectionPoints.map((cp) => {
-            const cpBundles = bundles.filter((b) => b.cpId === cp.cpId);
+            const cpBundles = bundles.filter(
+              (b) =>
+                b.cpId === cp.cpId &&
+                (categoryFilter === 'ALL' || b.category === categoryFilter),
+            );
             const isSelected = selectedCpId === cp.cpId;
 
             return (

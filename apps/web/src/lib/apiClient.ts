@@ -1,10 +1,14 @@
 import type {
   ConflictErrorPayload,
+  CreateBundleInput,
   CreateClaimInput,
+  CreateShelterRequestInput,
   RaceSimulationInput,
   RaceSimulationResult,
   ReallocateClaimInput,
+  ShelterRequest,
   SnapshotResponse,
+  StockBundle,
   UpdateClaimStatusInput,
   UpdateShelterNeedInput,
   UserRole,
@@ -192,6 +196,28 @@ export function resetDemoState(
 ): Promise<SnapshotResponse> {
   return requestJson<SnapshotResponse>('/api/demo/reset', {
     method: 'POST',
+    role,
+  });
+}
+
+export function createBundle(
+  input: CreateBundleInput,
+  role: UserRole = 'COORDINATOR',
+): Promise<StockBundle> {
+  return requestJson<StockBundle>('/api/bundles', {
+    method: 'POST',
+    body: input,
+    role,
+  });
+}
+
+export function createShelterRequest(
+  input: CreateShelterRequestInput,
+  role: UserRole = 'SHELTER',
+): Promise<ShelterRequest> {
+  return requestJson<ShelterRequest>('/api/shelters/requests', {
+    method: 'POST',
+    body: input,
     role,
   });
 }

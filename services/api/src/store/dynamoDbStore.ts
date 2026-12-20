@@ -12,7 +12,9 @@ import type {
   Claim,
   ClaimStatus,
   CollectionPoint,
+  CreateBundleInput,
   CreateClaimInput,
+  CreateShelterRequestInput,
   LedgerEvent,
   ShelterRequest,
   StockBundle,
@@ -659,6 +661,130 @@ export class DynamoDbStockRepository implements StockRepository {
     );
 
     return { releasedClaim: updatedOldClaim, newClaim };
+  }
+
+  async createBundleAtomic(input: CreateBundleInput): Promise<StockBundle> {
+    const cpRes = await this.doc.send(
+      new GetCommand({ TableName: this.tableName, Key: { PK: `CP#${input.cpId}`, SK: 'META' } }),
+    );
+    if (!cpRes.Item) {
+      throw new NotFoundError(`CollectionPoint ${input.cpId} not found`);
+    }
+
+    const nowIso = new Date().toISOString();
+    const txId = `tx-${randomUUID().slice(0, 8)}`;
+    const bundle: StockBundle = {
+      bundleId: `bnd-${randomUUID().slice(0, 8)}`,
+      cpId: input.cpId,
+      category: input.category,
+      size: input.size,
+      label: input.label,
+      availableQty: input.qty,
+      reservedQty: 0,
+      version: 1,
+    };
+
+    await this.doc.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: `CP#${bundle.cpId}`,
+                SK: `BUNDLE#${bundle.bundleId}`,
+                entityType: 'BUNDLE',
+                data: bundle,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: `LEDGER#${nowIso.slice(0, 10)}`,
+                SK: `${nowIso}#${txId}`,
+                entityType: 'LEDGER',
+                data: {
+                  eventId: `evt-${randomUUID().slice(0, 8)}`,
+                  txId,
+                  action: 'STOCK_ADDED',
+                  actorId: input.actorId,
+                  entityId: bundle.bundleId,
+                  delta: input.qty,
+                  outcome: 'COMMITTED',
+                  detail: `Logged ${input.qty} ${input.category} (${input.label}) at ${input.cpId}`,
+                  timestamp: nowIso,
+                } satisfies LedgerEvent,
+              },
+            },
+          },
+        ],
+      }),
+    );
+
+    return bundle;
+  }
+
+  async createShelterRequestAtomic(input: CreateShelterRequestInput): Promise<ShelterRequest> {
+    const nowIso = new Date().toISOString();
+    const txId = `tx-${randomUUID().slice(0, 8)}`;
+    const req: ShelterRequest = {
+      requestId: `req-${randomUUID().slice(0, 8)}`,
+      shelterId: `sh-${randomUUID().slice(0, 8)}`,
+      shelterName: input.shelterName,
+      address: input.address,
+      lat: input.lat,
+      lng: input.lng,
+      category: input.category,
+      needQty: input.needQty,
+      allocatedQty: 0,
+      deliveredQty: 0,
+      urgency: input.urgency,
+      needStatus: 'OPEN',
+      needVersion: 1,
+    };
+
+    await this.doc.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: `REQ#${req.requestId}`,
+                SK: 'META',
+                entityType: 'SHELTER_REQUEST',
+                data: req,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: `LEDGER#${nowIso.slice(0, 10)}`,
+                SK: `${nowIso}#${txId}`,
+                entityType: 'LEDGER',
+                data: {
+                  eventId: `evt-${randomUUID().slice(0, 8)}`,
+                  txId,
+                  action: 'SHELTER_REQUEST_CREATED',
+                  actorId: input.actorId,
+                  entityId: req.requestId,
+                  delta: input.needQty,
+                  outcome: 'COMMITTED',
+                  detail: `${req.shelterName} requested ${req.needQty} ${req.category} (${req.urgency})`,
+                  timestamp: nowIso,
+                } satisfies LedgerEvent,
+              },
+            },
+          },
+        ],
+      }),
+    );
+
+    return req;
   }
 
   async resetDemoState(): Promise<void> {

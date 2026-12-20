@@ -155,3 +155,47 @@ test('delivering a claim with mid-route surplus conserves stock and fulfills red
   assert.equal(req?.deliveredQty, 4);
   assert.equal(req?.needStatus, 'FULFILLED');
 });
+
+test('POST /api/bundles and POST /api/shelters/requests support live donation and shelter intake', async () => {
+  const service = new BlanketRunService(new InMemoryTransactionalRepository());
+
+  const bundleRes = await routeRequest(service, {
+    method: 'POST',
+    path: '/api/bundles',
+    body: {
+      cpId: 'cp-north-hub',
+      category: 'thermals',
+      size: 'Adult M/L',
+      label: 'Merino Thermal Sets',
+      qty: 18,
+      actorId: 'coord-ops',
+    },
+  });
+  assert.equal(bundleRes.statusCode, 201);
+  const createdBundle = JSON.parse(bundleRes.body) as { bundleId: string; availableQty: number };
+  assert.equal(createdBundle.availableQty, 18);
+
+  const reqRes = await routeRequest(service, {
+    method: 'POST',
+    path: '/api/shelters/requests',
+    body: {
+      shelterName: 'Anand Vihar Night Refuge',
+      address: 'ISBT Transit Block C',
+      lat: 28.6469,
+      lng: 77.316,
+      category: 'thermals',
+      needQty: 15,
+      urgency: 'HIGH',
+      actorId: 'shelter-admin',
+    },
+  });
+  assert.equal(reqRes.statusCode, 201);
+  const createdReq = JSON.parse(reqRes.body) as { requestId: string; needStatus: string };
+  assert.equal(createdReq.needStatus, 'OPEN');
+
+  const snap = await service.getSnapshot();
+  assert.ok(snap.bundles.some((b) => b.bundleId === createdBundle.bundleId));
+  assert.ok(snap.shelterRequests.some((r) => r.requestId === createdReq.requestId));
+  assert.ok(snap.ledger.some((l) => l.action === 'STOCK_ADDED'));
+  assert.ok(snap.ledger.some((l) => l.action === 'SHELTER_REQUEST_CREATED'));
+});

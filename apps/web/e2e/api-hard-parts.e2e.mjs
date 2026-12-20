@@ -192,7 +192,40 @@ test('API E2E: healthz, claim updates stock+version, concurrent race returns 201
   assert.match(appSource, /<LedgerPanel\b/);
   assert.match(rerouteSource, /SURPLUS_REROUTE_REQUIRED/);
 
-  // 5. Trust boundary validation
+  // 5. Two-sided live intake (log donation + post shelter need)
+  const addBundle = await apiJson(api.baseUrl, '/api/bundles', {
+    method: 'POST',
+    role: 'COORDINATOR',
+    body: {
+      cpId: 'cp-north-hub',
+      category: 'thermals',
+      size: 'Adult M/L',
+      label: 'E2E Thermal Pack',
+      qty: 10,
+      actorId: 'coord-ops',
+    },
+  });
+  assert.equal(addBundle.status, 201);
+  assert.equal(addBundle.data?.availableQty, 10);
+
+  const addReq = await apiJson(api.baseUrl, '/api/shelters/requests', {
+    method: 'POST',
+    role: 'SHELTER',
+    body: {
+      shelterName: 'E2E Anand Vihar Shelter',
+      address: 'ISBT Transit Block C',
+      lat: 28.6469,
+      lng: 77.316,
+      category: 'thermals',
+      needQty: 8,
+      urgency: 'HIGH',
+      actorId: 'shelter-admin',
+    },
+  });
+  assert.equal(addReq.status, 201);
+  assert.equal(addReq.data?.needStatus, 'OPEN');
+
+  // 6. Trust boundary validation
   const badClaim = await apiJson(api.baseUrl, '/api/claims', {
     method: 'POST',
     body: { qty: -1 },

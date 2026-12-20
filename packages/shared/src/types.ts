@@ -92,7 +92,9 @@ export interface LedgerEvent {
     | 'CLAIM_IDEMPOTENT_REPLAY'
     | 'CLAIM_STATUS_CHANGED'
     | 'SHELTER_NEED_UPDATED'
-    | 'CLAIM_REALLOCATED';
+    | 'CLAIM_REALLOCATED'
+    | 'STOCK_ADDED'
+    | 'SHELTER_REQUEST_CREATED';
   actorId: string;
   entityId: string;
   delta: number;

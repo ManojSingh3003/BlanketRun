@@ -29,8 +29,14 @@ const POLL_INTERVAL_MS = 5000;
 
 const ROLES: readonly UserRole[] = ['VOLUNTEER', 'COORDINATOR', 'SHELTER'];
 
+const VOLUNTEER_PROFILES = [
+  { id: 'vol-aria', name: 'Aria (Volunteer)' },
+  { id: 'vol-kabir', name: 'Kabir (Volunteer)' },
+  { id: 'vol-meera', name: 'Meera (Volunteer)' },
+] as const;
+
 const DEMO_ACTOR_BY_ROLE: Record<UserRole, { id: string; name: string }> = {
-  VOLUNTEER: { id: 'vol-aria', name: 'Aria (Volunteer)' },
+  VOLUNTEER: VOLUNTEER_PROFILES[0],
   COORDINATOR: { id: 'coord-ops', name: 'Ops Coordinator' },
   SHELTER: { id: 'shelter-admin', name: 'Shelter Desk' },
 };
@@ -59,6 +65,7 @@ export interface AppProps {
 export function App({ slots }: AppProps) {
   const [snapshot, setSnapshot] = useState<SnapshotResponse>(EMPTY_SNAPSHOT);
   const [role, setRole] = useState<UserRole>('VOLUNTEER');
+  const [volunteerId, setVolunteerId] = useState<string>(VOLUNTEER_PROFILES[0].id);
   const [selectedCpId, setSelectedCpId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [resetting, setResetting] = useState<boolean>(false);
@@ -189,7 +196,15 @@ export function App({ slots }: AppProps) {
     return map;
   }, [activeCp, snapshot.shelterRequests]);
 
-  const activeActor = DEMO_ACTOR_BY_ROLE[role];
+  const activeActor = useMemo(() => {
+    if (role === 'VOLUNTEER') {
+      return (
+        VOLUNTEER_PROFILES.find((v) => v.id === volunteerId) ??
+        VOLUNTEER_PROFILES[0]
+      );
+    }
+    return DEMO_ACTOR_BY_ROLE[role];
+  }, [role, volunteerId]);
 
   const metrics = useMemo(() => {
     const availableStock = snapshot.bundles.reduce((sum, b) => sum + b.availableQty, 0);
@@ -258,6 +273,21 @@ export function App({ slots }: AppProps) {
                 );
               })}
             </div>
+
+            {role === 'VOLUNTEER' && (
+              <select
+                aria-label="Active volunteer profile"
+                value={volunteerId}
+                onChange={(e) => setVolunteerId(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-400 bg-white px-2.5 text-xs font-semibold text-slate-900"
+              >
+                {VOLUNTEER_PROFILES.map((vol) => (
+                  <option key={vol.id} value={vol.id}>
+                    {vol.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <Button
               variant="secondary"
@@ -412,6 +442,7 @@ export function App({ slots }: AppProps) {
         <ReliefMap
           collectionPoints={snapshot.collectionPoints}
           shelterRequests={snapshot.shelterRequests}
+          claims={snapshot.claims}
           selectedCpId={selectedCpId}
           onSelectCollectionPoint={setSelectedCpId}
         />

@@ -1,5 +1,7 @@
 import {
+  CreateBundleInputSchema,
   CreateClaimInputSchema,
+  CreateShelterRequestInputSchema,
   RaceSimulationInputSchema,
   ReallocateClaimInputSchema,
   UpdateClaimStatusInputSchema,
@@ -80,6 +82,16 @@ export async function routeRequest(
       const input = parseSchema(CreateClaimInputSchema, req.body);
       const result = await service.claimBundle(input);
       return jsonResponse(result.replayed ? 200 : 201, result);
+    }
+
+    if (method === 'POST' && req.path === '/api/bundles') {
+      const input = parseSchema(CreateBundleInputSchema, req.body);
+      return jsonResponse(201, await service.createBundle(input));
+    }
+
+    if (method === 'POST' && req.path === '/api/shelters/requests') {
+      const input = parseSchema(CreateShelterRequestInputSchema, req.body);
+      return jsonResponse(201, await service.createShelterRequest(input));
     }
 
     const statusMatch = /^\/api\/claims\/([^/]+)\/status$/.exec(req.path);

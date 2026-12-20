@@ -1,7 +1,9 @@
 import {
   computeRerouteSuggestions,
   type ClaimStatus,
+  type CreateBundleInput,
   type CreateClaimInput,
+  type CreateShelterRequestInput,
   type RaceSimulationInput,
   type RaceSimulationResult,
   type SnapshotResponse,
@@ -60,6 +62,14 @@ export class BlanketRunService {
 
   async reallocateClaim(claimId: string, targetRequestId: string, actorId: string) {
     return this.repo.reallocateClaimAtomic(claimId, targetRequestId, actorId);
+  }
+
+  async createBundle(input: CreateBundleInput) {
+    return this.repo.createBundleAtomic(input);
+  }
+
+  async createShelterRequest(input: CreateShelterRequestInput) {
+    return this.repo.createShelterRequestAtomic(input);
   }
 
   /**

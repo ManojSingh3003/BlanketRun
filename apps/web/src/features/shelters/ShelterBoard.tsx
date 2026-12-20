@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import type { ShelterRequest, UserRole } from '@blanketrun/shared';
+import type { ItemCategory, ShelterRequest, UserRole } from '@blanketrun/shared';
 import { AlertBanner } from '../../components/ui/AlertBanner';
 import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { ApiError, updateShelterNeed } from '../../lib/apiClient';
+import { ApiError, createShelterRequest, updateShelterNeed } from '../../lib/apiClient';
+
+type CategoryFilter = 'ALL' | ItemCategory;
+const CATEGORY_OPTIONS: readonly CategoryFilter[] = ['ALL', 'blankets', 'jackets', 'thermals'];
+
+const ZONE_PRESETS = [
+  { id: 'anand-vihar', label: 'Anand Vihar Transit Hub', address: 'ISBT Transit Block C', lat: 28.6469, lng: 77.316 },
+  { id: 'sarai-kale', label: 'Sarai Kale Khan Refuge', address: 'Ring Road South Block', lat: 28.5895, lng: 77.2591 },
+  { id: 'majnu-tila', label: 'Majnu Ka Tila Camp', address: 'Outer Ring North Ward', lat: 28.7024, lng: 77.2273 },
+  { id: 'karol-bagh', label: 'Karol Bagh Night Shelter', address: 'Pusa Road Annex', lat: 28.6519, lng: 77.1909 },
+] as const;
 
 export interface ShelterBoardProps {
   shelterRequests: ShelterRequest[];
@@ -216,16 +226,190 @@ export function ShelterBoard({
   onRefresh,
 }: ShelterBoardProps) {
   const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
+  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [zoneId, setZoneId] = useState<string>(ZONE_PRESETS[0].id);
+  const [shelterName, setShelterName] = useState<string>('');
+  const [category, setCategory] = useState<ItemCategory>('blankets');
+  const [urgency, setUrgency] = useState<ShelterRequest['urgency']>('HIGH');
+  const [needQty, setNeedQty] = useState<string>('14');
+  const [postingNeed, setPostingNeed] = useState<boolean>(false);
+
   const canManage = role === 'SHELTER' || role === 'COORDINATOR';
+  const visibleRequests = shelterRequests.filter(
+    (req) => categoryFilter === 'ALL' || req.category === categoryFilter,
+  );
+
+  async function handlePostNeed(e: React.FormEvent) {
+    e.preventDefault();
+    const zone = ZONE_PRESETS.find((z) => z.id === zoneId) ?? ZONE_PRESETS[0];
+    const parsedQty = Number.parseInt(needQty, 10);
+    if (!shelterName.trim() || !Number.isInteger(parsedQty) || parsedQty < 1) return;
+
+    setPostingNeed(true);
+    try {
+      const created = await createShelterRequest(
+        {
+          shelterName: shelterName.trim(),
+          address: zone.address,
+          lat: zone.lat,
+          lng: zone.lng,
+          category,
+          needQty: parsedQty,
+          urgency,
+          actorId,
+        },
+        role,
+      );
+      setNotice({
+        tone: 'success',
+        title: 'ShelterRequest posted',
+        message: `${created.shelterName} requested ${created.needQty} ${created.category} (${created.urgency}).`,
+      });
+      setShelterName('');
+      setShowAddForm(false);
+      await onRefresh();
+    } catch (err) {
+      setNotice({
+        tone: 'error',
+        title: err instanceof ApiError ? `Post failed (${err.code})` : 'Post failed',
+        message: err instanceof Error ? err.message : 'Unable to post ShelterRequest.',
+      });
+    } finally {
+      setPostingNeed(false);
+    }
+  }
 
   return (
     <Card
       title="Nearby Shelter Requests"
       subtitle="Live shelter demand with mid-route cut and cancel controls"
       headerAction={
-        <Badge tone="neutral">{shelterRequests.length} ShelterRequests</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral">{shelterRequests.length} ShelterRequests</Badge>
+          {canManage && (
+            <Button
+              variant="secondary"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="px-2.5 py-1 text-xs"
+            >
+              {showAddForm ? 'Close Form' : '+ Post Need'}
+            </Button>
+          )}
+        </div>
       }
     >
+      {canManage && showAddForm && (
+        <form
+          onSubmit={(e) => void handlePostNeed(e)}
+          className="mb-4 space-y-2.5 rounded-lg border border-blue-300 bg-blue-50/50 p-3"
+        >
+          <p className="text-xs font-bold text-slate-900">
+            Post New Nearby ShelterRequest (DynamoDB SHELTER_REQUEST_CREATED)
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label htmlFor="new-shelter-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                Shelter Name
+              </label>
+              <input
+                id="new-shelter-name"
+                type="text"
+                required
+                placeholder="e.g. Anand Vihar Winter Camp"
+                value={shelterName}
+                onChange={(e) => setShelterName(e.target.value)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2.5 text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label htmlFor="new-shelter-zone" className="mb-1 block text-xs font-semibold text-slate-700">
+                Location Zone
+              </label>
+              <select
+                id="new-shelter-zone"
+                value={zoneId}
+                onChange={(e) => setZoneId(e.target.value)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+              >
+                {ZONE_PRESETS.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-shelter-cat" className="mb-1 block text-xs font-semibold text-slate-700">
+                Category
+              </label>
+              <select
+                id="new-shelter-cat"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as ItemCategory)}
+                className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+              >
+                <option value="blankets">blankets</option>
+                <option value="jackets">jackets</option>
+                <option value="thermals">thermals</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="new-shelter-urgency" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Urgency
+                </label>
+                <select
+                  id="new-shelter-urgency"
+                  value={urgency}
+                  onChange={(e) => setUrgency(e.target.value as ShelterRequest['urgency'])}
+                  className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+                >
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="new-shelter-qty" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Need Qty
+                </label>
+                <input
+                  id="new-shelter-qty"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  required
+                  value={needQty}
+                  onChange={(e) => setNeedQty(e.target.value)}
+                  className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-xs text-slate-900"
+                />
+              </div>
+            </div>
+          </div>
+          <Button type="submit" variant="primary" disabled={postingNeed} aria-busy={postingNeed}>
+            {postingNeed ? 'Posting Request...' : 'Post Shelter Need'}
+          </Button>
+        </form>
+      )}
+
+      <div
+        role="group"
+        aria-label="Filter shelter requests by category"
+        className="mb-3 flex flex-wrap items-center gap-1.5"
+      >
+        {CATEGORY_OPTIONS.map((cat) => (
+          <Button
+            key={cat}
+            variant={categoryFilter === cat ? 'primary' : 'secondary'}
+            aria-pressed={categoryFilter === cat}
+            onClick={() => setCategoryFilter(cat)}
+            className="px-2.5 py-1 text-xs"
+          >
+            {cat === 'ALL' ? 'All Categories' : cat}
+          </Button>
+        ))}
+      </div>
       {!canManage && (
         <AlertBanner tone="info" className="mb-3">
           Viewing as <strong>VOLUNTEER</strong>. Switch role to{' '}
@@ -249,13 +433,13 @@ export function ShelterBoard({
         <p className="py-6 text-center text-sm text-slate-600">
           Loading ShelterRequests...
         </p>
-      ) : shelterRequests.length === 0 ? (
+      ) : visibleRequests.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-600">
-          No ShelterRequests found. Use Reset Seed Data to load sample requests.
+          No ShelterRequests match this filter.
         </p>
       ) : (
         <div className="space-y-3">
-          {shelterRequests.map((req) => {
+          {visibleRequests.map((req) => {
             const dist = distanceKmByRequestId?.[req.requestId];
             return (
               <ShelterRequestRow

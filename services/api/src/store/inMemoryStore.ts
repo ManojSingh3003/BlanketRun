@@ -3,7 +3,9 @@ import type {
   Claim,
   ClaimStatus,
   CollectionPoint,
+  CreateBundleInput,
   CreateClaimInput,
+  CreateShelterRequestInput,
   LedgerEvent,
   ShelterRequest,
   StockBundle,
@@ -390,5 +392,61 @@ export class InMemoryTransactionalRepository implements StockRepository {
       releasedClaim: clone(claim),
       newClaim: clone(newClaim),
     };
+  }
+
+  async createBundleAtomic(input: CreateBundleInput): Promise<StockBundle> {
+    if (!this.collectionPoints.some((cp) => cp.cpId === input.cpId)) {
+      throw new NotFoundError(`CollectionPoint ${input.cpId} not found`);
+    }
+    const bundle: StockBundle = {
+      bundleId: `bnd-${randomUUID().slice(0, 8)}`,
+      cpId: input.cpId,
+      category: input.category,
+      size: input.size,
+      label: input.label,
+      availableQty: input.qty,
+      reservedQty: 0,
+      version: 1,
+    };
+    this.bundles.set(bundle.bundleId, bundle);
+    this.pushLedger({
+      txId: `tx-${randomUUID().slice(0, 8)}`,
+      action: 'STOCK_ADDED',
+      actorId: input.actorId,
+      entityId: bundle.bundleId,
+      delta: input.qty,
+      outcome: 'COMMITTED',
+      detail: `Logged ${input.qty} ${input.category} (${input.label}) at ${input.cpId}`,
+    });
+    return clone(bundle);
+  }
+
+  async createShelterRequestAtomic(input: CreateShelterRequestInput): Promise<ShelterRequest> {
+    const req: ShelterRequest = {
+      requestId: `req-${randomUUID().slice(0, 8)}`,
+      shelterId: `sh-${randomUUID().slice(0, 8)}`,
+      shelterName: input.shelterName,
+      address: input.address,
+      lat: input.lat,
+      lng: input.lng,
+      category: input.category,
+      needQty: input.needQty,
+      allocatedQty: 0,
+      deliveredQty: 0,
+      urgency: input.urgency,
+      needStatus: 'OPEN',
+      needVersion: 1,
+    };
+    this.requests.set(req.requestId, req);
+    this.pushLedger({
+      txId: `tx-${randomUUID().slice(0, 8)}`,
+      action: 'SHELTER_REQUEST_CREATED',
+      actorId: input.actorId,
+      entityId: req.requestId,
+      delta: input.needQty,
+      outcome: 'COMMITTED',
+      detail: `${req.shelterName} requested ${req.needQty} ${req.category} (${req.urgency})`,
+    });
+    return clone(req);
   }
 }

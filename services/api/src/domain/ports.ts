@@ -2,7 +2,9 @@ import type {
   Claim,
   ClaimStatus,
   CollectionPoint,
+  CreateBundleInput,
   CreateClaimInput,
+  CreateShelterRequestInput,
   LedgerEvent,
   ShelterRequest,
   StockBundle,
@@ -56,6 +58,10 @@ export interface StockRepository {
     targetRequestId: string,
     actorId: string,
   ): Promise<ReallocateResult>;
+
+  createBundleAtomic(input: CreateBundleInput): Promise<StockBundle>;
+
+  createShelterRequestAtomic(input: CreateShelterRequestInput): Promise<ShelterRequest>;
 
   resetDemoState(): Promise<void>;
 }

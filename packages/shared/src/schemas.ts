@@ -56,3 +56,27 @@ export const RaceSimulationInputSchema = z.object({
 });
 
 export type RaceSimulationInput = z.infer<typeof RaceSimulationInputSchema>;
+
+export const CreateBundleInputSchema = z.object({
+  cpId: z.string().trim().min(1).max(64),
+  category: ItemCategorySchema,
+  size: z.string().trim().min(1).max(48),
+  label: z.string().trim().min(2).max(80),
+  qty: z.number().int().positive().max(2000),
+  actorId: z.string().trim().min(1).max(64),
+});
+
+export type CreateBundleInput = z.infer<typeof CreateBundleInputSchema>;
+
+export const CreateShelterRequestInputSchema = z.object({
+  shelterName: z.string().trim().min(2).max(80),
+  address: z.string().trim().min(2).max(120),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  category: ItemCategorySchema,
+  needQty: z.number().int().positive().max(2000),
+  urgency: z.enum(['HIGH', 'MEDIUM', 'LOW']),
+  actorId: z.string().trim().min(1).max(64),
+});
+
+export type CreateShelterRequestInput = z.infer<typeof CreateShelterRequestInputSchema>;

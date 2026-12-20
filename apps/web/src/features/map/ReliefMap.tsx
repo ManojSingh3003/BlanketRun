@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   haversineDistanceKm,
+  type Claim,
   type CollectionPoint,
   type ShelterRequest,
 } from '@blanketrun/shared';
@@ -12,6 +13,7 @@ import { Card } from '../../components/ui/Card';
 export interface ReliefMapProps {
   collectionPoints: CollectionPoint[];
   shelterRequests: ShelterRequest[];
+  claims?: Claim[];
   selectedCpId: string | null;
   onSelectCollectionPoint: (cpId: string) => void;
 }
@@ -43,6 +45,7 @@ function getShelterPinColor(req: ShelterRequest): string {
 export function ReliefMap({
   collectionPoints,
   shelterRequests,
+  claims = [],
   selectedCpId,
   onSelectCollectionPoint,
 }: ReliefMapProps) {
@@ -162,13 +165,42 @@ export function ReliefMap({
       }
     }
 
+    const cpById = new Map(collectionPoints.map((cp) => [cp.cpId, cp]));
+    const reqById = new Map(shelterRequests.map((req) => [req.requestId, req]));
+    for (const claim of claims) {
+      if (claim.status !== 'CLAIMED' && claim.status !== 'PICKED_UP' && claim.status !== 'IN_TRANSIT') {
+        continue;
+      }
+      const cp = cpById.get(claim.cpId);
+      const req = reqById.get(claim.requestId);
+      if (!cp || !req) continue;
+      const isReroute = claim.rerouteRequired && claim.surplusQty > 0;
+      const routeLine = L.polyline(
+        [
+          [cp.lat, cp.lng],
+          [req.lat, req.lng],
+        ],
+        {
+          color: isReroute ? '#dc2626' : '#1d4ed8',
+          weight: isReroute ? 4 : 3,
+          opacity: 0.85,
+        },
+      );
+      routeLine.bindPopup(
+        `<strong>${escapeHtml(claim.volunteerName)}</strong> (${escapeHtml(claim.status)})<br/>` +
+          `Carrying ${claim.qty} ${escapeHtml(claim.category)} → ${escapeHtml(req.shelterName)}` +
+          (isReroute ? `<br/><strong>SURPLUS_REROUTE_REQUIRED: ${claim.surplusQty}</strong>` : ''),
+      );
+      routeLine.addTo(layerGroup);
+    }
+
     if (boundsPoints.length > 0) {
       map.fitBounds(L.latLngBounds(boundsPoints), {
         padding: [28, 28],
         maxZoom: 14,
       });
     }
-  }, [activeCp, collectionPoints, shelterRequests, onSelectCollectionPoint]);
+  }, [activeCp, claims, collectionPoints, shelterRequests, onSelectCollectionPoint]);
 
   return (
     <Card
@@ -218,6 +250,20 @@ export function ReliefMap({
             className="inline-block h-3 w-3 rounded-full bg-slate-500"
           />
           FULFILLED / CANCELLED
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0.5 w-4 bg-blue-700"
+          />
+          Active Volunteer Route
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-1 w-4 bg-red-600"
+          />
+          Reroute Needed
         </span>
       </div>
 

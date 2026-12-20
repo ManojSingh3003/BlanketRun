@@ -218,3 +218,23 @@ test('lambda handler rejects malformed JSON body with 400', async () => {
   });
   assert.equal(res.statusCode, 400);
 });
+
+test('DynamoDbStockRepository createBundleAtomic writes bundle and STOCK_ADDED ledger entry', async () => {
+  const { doc, sent } = createMockDocClient(async (cmd) => {
+    if (cmd.constructor.name === 'GetCommand') {
+      return { Item: { PK: 'CP#cp-north-hub', SK: 'META' } };
+    }
+    return {};
+  });
+  const repo = new DynamoDbStockRepository('BlanketRunTable', undefined, doc);
+  const bundle = await repo.createBundleAtomic({
+    cpId: 'cp-north-hub',
+    category: 'thermals',
+    size: 'Adult L',
+    label: 'Thermal Box #1',
+    qty: 12,
+    actorId: 'coord-ops',
+  });
+  assert.equal(bundle.availableQty, 12);
+  assert.ok(sent.some((c) => c.name === 'TransactWriteCommand'));
+});
