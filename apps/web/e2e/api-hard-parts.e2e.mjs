@@ -180,9 +180,17 @@ test('API E2E: healthz, claim updates stock+version, concurrent race returns 201
   assert.equal(snapFinal.data.rerouteSuggestions.length, 0);
   assert.ok(snapFinal.data.ledger.some((e) => e.action === 'CLAIM_REALLOCATED'));
 
-  // Verify App.tsx wires the RerouteBanner slot for Member 3 UI integration
+  // Verify App.tsx mounts all 4 Member 3 panels and RerouteBanner renders SURPLUS_REROUTE_REQUIRED
   const appSource = fs.readFileSync(path.join(ROOT, 'apps', 'web', 'src', 'App.tsx'), 'utf8');
-  assert.match(appSource, /SURPLUS_REROUTE_REQUIRED/);
+  const rerouteSource = fs.readFileSync(
+    path.join(ROOT, 'apps', 'web', 'src', 'features', 'reroute', 'RerouteBanner.tsx'),
+    'utf8',
+  );
+  assert.match(appSource, /<RerouteBanner\b/);
+  assert.match(appSource, /<ClaimsPanel\b/);
+  assert.match(appSource, /<RaceDemoPanel\b/);
+  assert.match(appSource, /<LedgerPanel\b/);
+  assert.match(rerouteSource, /SURPLUS_REROUTE_REQUIRED/);
 
   // 5. Trust boundary validation
   const badClaim = await apiJson(api.baseUrl, '/api/claims', {

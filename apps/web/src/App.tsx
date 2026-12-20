@@ -15,10 +15,13 @@ import './styles/tokens.css';
 import { AlertBanner } from './components/ui/AlertBanner';
 import { Badge } from './components/ui/Badge';
 import { Button } from './components/ui/Button';
-import { Card } from './components/ui/Card';
 import { SkipLink } from './components/ui/SkipLink';
 import { InventoryBoard } from './features/inventory/InventoryBoard';
+import { LedgerPanel } from './features/ledger/LedgerPanel';
+import { RaceDemoPanel } from './features/race-demo/RaceDemoPanel';
 import { ReliefMap } from './features/map/ReliefMap';
+import { RerouteBanner } from './features/reroute/RerouteBanner';
+import { ClaimsPanel } from './features/claims/ClaimsPanel';
 import { ShelterBoard } from './features/shelters/ShelterBoard';
 import { ApiError, fetchSnapshot, resetDemoState } from './lib/apiClient';
 
@@ -174,7 +177,6 @@ export function App({ slots }: AppProps) {
   }, [activeCp, snapshot.shelterRequests]);
 
   const activeActor = DEMO_ACTOR_BY_ROLE[role];
-  const activeRerouteCount = snapshot.rerouteSuggestions.length;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -266,17 +268,17 @@ export function App({ slots }: AppProps) {
 
         {/* Member 3 Mount Slot 1: RerouteBanner */}
         <div data-slot="reroute-banner">
-          {slots?.rerouteBanner ??
-            (activeRerouteCount > 0 ? (
-              <AlertBanner
-                tone="conflict"
-                title={`SURPLUS_REROUTE_REQUIRED (${activeRerouteCount} active)`}
-              >
-                Mid-route shelter demand dropped below in-transit claim quantity.
-                Member 3&apos;s RerouteBanner mounts here to reallocate surplus
-                items.
-              </AlertBanner>
-            ) : null)}
+          {slots?.rerouteBanner ?? (
+            <RerouteBanner
+              rerouteSuggestions={snapshot.rerouteSuggestions}
+              claims={snapshot.claims}
+              shelterRequests={snapshot.shelterRequests}
+              role={role}
+              actorId={activeActor.id}
+              onRefresh={refreshSnapshot}
+              onConflict={setConflictBanner}
+            />
+          )}
         </div>
 
         {/* Member 2 Core Boards: CollectionPoints/StockBundles & ShelterRequests */}
@@ -317,49 +319,35 @@ export function App({ slots }: AppProps) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div data-slot="claims-panel">
             {slots?.claimsPanel ?? (
-              <Card
-                title="Active Claims"
-                subtitle="Member 3 ClaimsPanel mount slot"
-                headerAction={
-                  <Badge tone="neutral">{snapshot.claims.length} Claims</Badge>
-                }
-              >
-                <p className="text-sm text-slate-600">
-                  Volunteer Claim lifecycle transitions (CLAIMED &rarr;
-                  PICKED_UP &rarr; IN_TRANSIT &rarr; DELIVERED) mount here.
-                </p>
-              </Card>
+              <ClaimsPanel
+                claims={snapshot.claims}
+                collectionPoints={snapshot.collectionPoints}
+                bundles={snapshot.bundles}
+                shelterRequests={snapshot.shelterRequests}
+                role={role}
+                actorId={activeActor.id}
+                loading={loading}
+                onRefresh={refreshSnapshot}
+                onConflict={setConflictBanner}
+              />
             )}
           </div>
 
           <div data-slot="race-demo-panel">
             {slots?.raceDemoPanel ?? (
-              <Card
-                title="Concurrency Race Proof"
-                subtitle="Member 3 RaceDemoPanel mount slot"
-                headerAction={<Badge tone="warn">409 Conflict Proof</Badge>}
-              >
-                <p className="text-sm text-slate-600">
-                  Simultaneous Claim race simulation panel mounts here.
-                </p>
-              </Card>
+              <RaceDemoPanel
+                bundles={snapshot.bundles}
+                shelterRequests={snapshot.shelterRequests}
+                role={role}
+                onRefresh={refreshSnapshot}
+              />
             )}
           </div>
         </div>
 
         <div data-slot="ledger-panel">
           {slots?.ledgerPanel ?? (
-            <Card
-              title="Transaction Ledger"
-              subtitle="Member 3 LedgerPanel mount slot"
-              headerAction={
-                <Badge tone="neutral">{snapshot.ledger.length} Events</Badge>
-              }
-            >
-              <p className="text-sm text-slate-600">
-                Append-only Claim and ShelterRequest audit ledger mounts here.
-              </p>
-            </Card>
+            <LedgerPanel ledger={snapshot.ledger} loading={loading} />
           )}
         </div>
       </main>
