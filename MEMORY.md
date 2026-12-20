@@ -51,5 +51,6 @@
   - [x] Product vision, hackathon rules & problem statement locked (`Winter Hacks` — `Blanket Run`)
   - [x] Tech stack locked at $0 AWS Free Tier (ADR-005)
   - [x] Full monorepo implemented, cross-checked, and verified locally (`validate-gate`, unit tests, infra tests, E2E suite)
-  - [ ] Fresh AWS Free Account Plan verified + `$1` AWS Budget alarm configured + SheerID student verification completed by all 4 members
-  - [ ] Deploy `infra/template.yaml` via SAM, deploy `apps/web` via AWS Amplify Hosting, seed DynamoDB, update `README.md` Section 6 URLs, record `< 3 min` YouTube video, and submit
+  - [x] Fresh AWS Free Account Plan verified + `$1` AWS Budget alarm configured
+  - [x] Deploy `BlanketRunTable`, `blanketrun-api` Lambda Function URL (`ap-south-1`), and AWS Amplify Hosting (`https://blanketrun-9xb3mv.amplify.app`), seed DynamoDB, update `README.md` Section 6 URLs, and record `< 3 min` YouTube video (`https://youtu.be/taC3qaKSMJU`)
+  - [ ] Confirm SheerID verification for all 4 teammates and submit on WeMakeDevs portal (teardown AWS resources after judging)

@@ -143,9 +143,9 @@ cd infra && sam delete
 
 ## 6. Live Demo & Submission Checklist
 
-- **Live App (AWS Amplify Hosting)**: `<add-amplify-url-after-deploy>`
-- **Live API (AWS Lambda Function URL)**: `<add-lambda-url-after-deploy>`
-- **Demo Video (< 3:00 YouTube)**: `<add-youtube-unlisted-or-public-url>`
+- **Live App (AWS Amplify Hosting)**: https://blanketrun-9xb3mv.amplify.app
+- **Live API (AWS Lambda Function URL)**: https://4txezpbjwp4sdym7po2cxhdb4u0kngam.lambda-url.ap-south-1.on.aws/
+- **Demo Video (< 3:00 YouTube)**: https://youtu.be/taC3qaKSMJU
 
 ---
 
