@@ -175,6 +175,24 @@ function StockBundleRow({
         </div>
       </div>
 
+      <div
+        aria-hidden="true"
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+      >
+        <div
+          className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+          style={{
+            width: `${
+              bundle.availableQty + bundle.reservedQty > 0
+                ? Math.round(
+                    (bundle.availableQty / (bundle.availableQty + bundle.reservedQty)) * 100,
+                  )
+                : 0
+            }%`,
+          }}
+        />
+      </div>
+
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div className="min-w-48 flex-1">
           <label

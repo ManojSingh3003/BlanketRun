@@ -7,11 +7,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE_CLASSES =
-  'inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-55';
+  'inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:opacity-55';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'border-blue-700 bg-blue-700 text-white hover:bg-blue-800',
-  secondary: 'border-slate-500 bg-white text-slate-900 hover:bg-slate-100',
+  primary: 'border-orange-700 bg-orange-700 text-white shadow-xs hover:bg-orange-800',
+  secondary: 'border-slate-400 bg-white text-slate-900 hover:bg-sky-50',
   danger: 'border-red-700 bg-red-50 text-red-700 hover:bg-red-100',
 };
 

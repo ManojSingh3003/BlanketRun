@@ -213,50 +213,128 @@ export function App({ slots }: AppProps) {
     );
     const inFlightUnits = activeClaims.reduce((sum, c) => sum + c.qty, 0);
     const deliveredUnits = snapshot.shelterRequests.reduce((sum, r) => sum + r.deliveredQty, 0);
+    const totalActiveNeed = snapshot.shelterRequests.reduce(
+      (sum, r) => (r.needStatus === 'CANCELLED' ? sum : sum + r.needQty),
+      0,
+    );
+    const coveredUnits = snapshot.shelterRequests.reduce(
+      (sum, r) =>
+        r.needStatus === 'CANCELLED'
+          ? sum
+          : sum + Math.min(r.needQty, Math.max(r.allocatedQty, r.deliveredQty)),
+      0,
+    );
     const unmetNeed = snapshot.shelterRequests.reduce(
       (sum, r) =>
         r.needStatus === 'CANCELLED' ? sum : sum + Math.max(0, r.needQty - r.allocatedQty),
       0,
     );
+    const coveragePct =
+      totalActiveNeed > 0 ? Math.min(100, Math.round((coveredUnits / totalActiveNeed) * 100)) : 0;
     return {
       availableStock,
       activeClaimCount: activeClaims.length,
       inFlightUnits,
       deliveredUnits,
+      totalActiveNeed,
+      coveredUnits,
+      coveragePct,
       unmetNeed,
     };
   }, [snapshot.bundles, snapshot.claims, snapshot.shelterRequests]);
 
+  const snowSpecks = [
+    { left: '6%', size: '5px', delay: '0s', duration: '9s' },
+    { left: '19%', size: '4px', delay: '2.1s', duration: '11s' },
+    { left: '34%', size: '6px', delay: '4.2s', duration: '10s' },
+    { left: '54%', size: '4px', delay: '1.3s', duration: '8.5s' },
+    { left: '72%', size: '5px', delay: '3.4s', duration: '12s' },
+    { left: '89%', size: '4px', delay: '0.7s', duration: '9.5s' },
+  ] as const;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen text-slate-900">
       <SkipLink targetId="main-content" />
 
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-                BlanketRun
-              </h1>
-              <Badge tone="info">Winter Relief Coordination</Badge>
-              {storageEngine && (
-                <Badge tone={storageEngine === 'dynamodb' ? 'success' : 'neutral'} mono>
-                  {storageEngine === 'dynamodb' ? 'Amazon DynamoDB' : 'In-Memory Parity'}
-                </Badge>
-              )}
+      <header className="winter-hero border-b border-sky-900 text-white shadow-md">
+        {snowSpecks.map((s) => (
+          <span
+            key={s.left}
+            aria-hidden="true"
+            className="winter-snow-dot"
+            style={{
+              left: s.left,
+              width: s.size,
+              height: s.size,
+              animationDelay: s.delay,
+              animationDuration: s.duration,
+            }}
+          />
+        ))}
+
+        <div className="border-b border-white/10 bg-slate-950/45 px-4 py-1.5 text-xs text-sky-100">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="inline-block h-2 w-2 rounded-full bg-amber-400 motion-safe:animate-pulse"
+              />
+              <span className="font-mono font-semibold tracking-wide text-amber-300">
+                WINTER RELIEF DISPATCH LIVE
+              </span>
+              <span className="hidden text-sky-200 sm:inline">
+                · {metrics.inFlightUnits} items en route · {metrics.deliveredUnits} delivered ·{' '}
+                {metrics.unmetNeed} shelter need remaining
+              </span>
             </div>
-            <p className="text-xs text-slate-600">
-              {lastSyncedAt
-                ? `Last synced at ${lastSyncedAt} · Visibility-aware polling active`
-                : 'Connecting to live inventory snapshot...'}
-            </p>
+            <span className="font-mono text-sky-200">
+              {lastSyncedAt ? `Synced ${lastSyncedAt}` : 'Connecting...'}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+          <div className="flex items-start gap-3">
+            <div
+              aria-hidden="true"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-gradient-to-br from-orange-600 to-amber-600 shadow-inner"
+            >
+              <svg viewBox="0 0 24 24" className="h-6 w-6 text-white" fill="none" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v18m-7-7 7-7 7 7M5 20h14" />
+              </svg>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-extrabold tracking-tight text-white">
+                  BlanketRun
+                </h1>
+                <span className="rounded-full border border-sky-300/35 bg-sky-900/60 px-2.5 py-0.5 text-xs font-semibold text-sky-100">
+                  Cold-Night Warmth Network
+                </span>
+                {storageEngine && (
+                  <span
+                    className={[
+                      'rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold',
+                      storageEngine === 'dynamodb'
+                        ? 'border-emerald-400/50 bg-emerald-950/70 text-emerald-200'
+                        : 'border-sky-300/30 bg-slate-900/70 text-sky-200',
+                    ].join(' ')}
+                  >
+                    {storageEngine === 'dynamodb' ? 'Amazon DynamoDB' : 'In-Memory Parity'}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-sky-200">
+                Turning donated blankets, jackets &amp; thermals into atomic, conflict-free shelter deliveries.
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"
               aria-label="Active user role"
-              className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-1"
+              className="inline-flex rounded-lg border border-sky-700/70 bg-slate-950/70 p-1"
             >
               {ROLES.map((itemRole) => {
                 const isActive = role === itemRole;
@@ -266,7 +344,10 @@ export function App({ slots }: AppProps) {
                     variant={isActive ? 'primary' : 'secondary'}
                     onClick={() => setRole(itemRole)}
                     aria-pressed={isActive}
-                    className="border-0 px-3 py-1.5 text-xs"
+                    className={[
+                      'border-0 px-3 py-1.5 text-xs',
+                      !isActive ? 'bg-transparent text-sky-100 hover:bg-white/10' : '',
+                    ].join(' ')}
                   >
                     {itemRole}
                   </Button>
@@ -279,7 +360,7 @@ export function App({ slots }: AppProps) {
                 aria-label="Active volunteer profile"
                 value={volunteerId}
                 onChange={(e) => setVolunteerId(e.target.value)}
-                className="min-h-10 rounded-lg border border-slate-400 bg-white px-2.5 text-xs font-semibold text-slate-900"
+                className="min-h-10 rounded-lg border border-sky-400/40 bg-slate-900 px-2.5 text-xs font-semibold text-white"
               >
                 {VOLUNTEER_PROFILES.map((vol) => (
                   <option key={vol.id} value={vol.id}>
@@ -356,9 +437,33 @@ export function App({ slots }: AppProps) {
           </AlertBanner>
         )}
 
-        <section aria-label="Live operational summary">
+        <section aria-label="Live operational summary" className="space-y-3">
+          <div className="rounded-xl border border-amber-300/80 bg-gradient-to-r from-amber-50 via-white to-sky-50 px-4 py-3 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-900">
+                Night Warmth Coverage ({metrics.coveredUnits} of {metrics.totalActiveNeed} winter items claimed or delivered)
+              </span>
+              <span className="font-mono font-bold text-orange-800 tabular-nums">
+                {metrics.coveragePct}% Covered
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Winter shelter need coverage"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={metrics.coveragePct}
+              className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-orange-600 via-amber-500 to-emerald-600 transition-all duration-500"
+                style={{ width: `${metrics.coveragePct}%` }}
+              />
+            </div>
+          </div>
+
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+            <div className="rounded-xl border border-sky-200 bg-white px-4 py-3 shadow-xs">
               <dt className="text-xs font-semibold text-slate-600">
                 Available Stock
               </dt>
@@ -366,30 +471,30 @@ export function App({ slots }: AppProps) {
                 {metrics.availableStock}
               </dd>
             </div>
-            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+            <div className="rounded-xl border border-sky-200 bg-white px-4 py-3 shadow-xs">
               <dt className="text-xs font-semibold text-slate-600">
                 Active Claims
               </dt>
-              <dd className="mt-1 text-2xl font-extrabold text-blue-800 tabular-nums">
+              <dd className="mt-1 text-2xl font-extrabold text-sky-900 tabular-nums">
                 {metrics.activeClaimCount}{' '}
                 <span className="text-xs font-semibold text-slate-600">
                   ({metrics.inFlightUnits} items)
                 </span>
               </dd>
             </div>
-            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+            <div className="rounded-xl border border-emerald-200 bg-white px-4 py-3 shadow-xs">
               <dt className="text-xs font-semibold text-slate-600">
                 Delivered
               </dt>
-              <dd className="mt-1 text-2xl font-extrabold text-green-800 tabular-nums">
+              <dd className="mt-1 text-2xl font-extrabold text-emerald-800 tabular-nums">
                 {metrics.deliveredUnits}
               </dd>
             </div>
-            <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+            <div className="rounded-xl border border-amber-200 bg-white px-4 py-3 shadow-xs">
               <dt className="text-xs font-semibold text-slate-600">
                 Open Shelter Need
               </dt>
-              <dd className="mt-1 text-2xl font-extrabold text-amber-900 tabular-nums">
+              <dd className="mt-1 text-2xl font-extrabold text-orange-800 tabular-nums">
                 {metrics.unmetNeed}
               </dd>
             </div>
@@ -485,6 +590,10 @@ export function App({ slots }: AppProps) {
           )}
         </div>
       </main>
+
+      <footer className="mt-8 border-t border-sky-200 bg-white/80 py-4 text-center text-xs text-slate-600">
+        BlanketRun · Winter Relief Dispatch · AWS Amplify + Lambda + DynamoDB ($0 Free Tier)
+      </footer>
     </div>
   );
 }

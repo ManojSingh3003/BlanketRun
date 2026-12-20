@@ -20,7 +20,10 @@ export function Card({
   return (
     <section
       aria-labelledby={title ? headingId : undefined}
-      className={['rounded-xl border border-slate-300 bg-white p-4', className]
+      className={[
+        'rounded-xl border border-sky-200/90 bg-white p-4 shadow-sm shadow-sky-950/5 transition-shadow hover:shadow-md hover:shadow-sky-950/10',
+        className,
+      ]
         .filter(Boolean)
         .join(' ')}
       {...props}

@@ -174,6 +174,42 @@ function ShelterRequestRow({
         </div>
       </dl>
 
+      {request.needStatus !== 'CANCELLED' && request.needQty > 0 && (
+        <div className="mt-2.5">
+          <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+            <span>Fulfillment Progress</span>
+            <span>
+              {Math.min(100, Math.round((request.allocatedQty / request.needQty) * 100))}% allocated
+            </span>
+          </div>
+          <div
+            aria-hidden="true"
+            className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200"
+          >
+            <div
+              className="h-full bg-emerald-600 transition-all duration-300"
+              style={{
+                width: `${Math.min(100, Math.round((request.deliveredQty / request.needQty) * 100))}%`,
+              }}
+            />
+            <div
+              className="h-full bg-amber-500 transition-all duration-300"
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    Math.round(
+                      ((request.allocatedQty - request.deliveredQty) / request.needQty) * 100,
+                    ),
+                  ),
+                )}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div className="w-28">
           <label
